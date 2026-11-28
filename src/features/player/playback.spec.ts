@@ -172,21 +172,47 @@ describe('pickSpotifyAppDevice', () => {
     device('phone', 'Smartphone'),
   ];
 
-  it('skips this browser and prefers the platform device type', () => {
+  it('skips this browser and picks the same kind of device', () => {
     expect(pickSpotifyAppDevice(devices, 'web', true)?.id).toBe('phone');
     expect(pickSpotifyAppDevice(devices, 'web', false)?.id).toBe('mac');
   });
 
-  it('falls back to the active device', () => {
+  it('never hands over to another kind of device', () => {
+    // On the iPhone with the Spotify app closed: only the computer is listed.
     expect(
       pickSpotifyAppDevice(
-        [device('tv', 'TV'), device('spk', 'Speaker', { is_active: true })],
+        [device('web', 'Smartphone'), device('pc', 'Computer')],
         'web',
         true,
-      )?.id,
-    ).toBe('spk');
+      ),
+    ).toBeUndefined();
     expect(
-      pickSpotifyAppDevice([device('web', 'Computer')], 'web', false),
+      pickSpotifyAppDevice(
+        [device('spk', 'Speaker', { is_active: true })],
+        'web',
+        false,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('prefers the active one and skips other Spoticast players', () => {
+    expect(
+      pickSpotifyAppDevice(
+        [
+          device('Spoticast Beta (Mac)', 'Computer', { is_active: true }),
+          device('mac', 'Computer'),
+          device('imac', 'Computer', { is_active: true }),
+        ],
+        'web',
+        false,
+      )?.id,
+    ).toBe('imac');
+    expect(
+      pickSpotifyAppDevice(
+        [device('Spoticast (Windows)', 'Computer')],
+        'web',
+        false,
+      ),
     ).toBeUndefined();
   });
 });

@@ -542,6 +542,9 @@ describe('switchToSpotify', () => {
   });
 
   it('keeps a paused episode paused on the Spotify app', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+    } as MediaQueryList);
     usePlayer.setState({
       localDeviceId: 'web',
       nowPlaying: playing('a', {
@@ -559,6 +562,26 @@ describe('switchToSpotify', () => {
       .mockResolvedValue();
     await switchToSpotify('pl');
     expect(transfer).toHaveBeenCalledWith('phone', false);
+  });
+
+  it('does not move playback to a computer from a phone', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+    } as MediaQueryList);
+    usePlayer.setState({
+      localDeviceId: 'web',
+      nowPlaying: playing('a', { deviceId: 'web', isLocal: true }),
+    });
+    vi.spyOn(endpoints, 'getDevices').mockResolvedValue([
+      device('web', 'Smartphone'),
+      device('pc', 'Computer'),
+    ]);
+    const transfer = vi.spyOn(endpoints, 'transferPlayback');
+    await switchToSpotify('pl');
+    expect(transfer).not.toHaveBeenCalled();
+    expect(useToasts.getState().toasts.at(-1)?.message).toBe(
+      'Press Play in Spotify to continue.',
+    );
   });
 
   it('tells the user to press Play when the app is not reachable', async () => {

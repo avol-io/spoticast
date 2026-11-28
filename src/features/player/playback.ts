@@ -127,25 +127,31 @@ export function finishedEpisode(
   return null;
 }
 
+/** Spoticast players in other browsers or channels ("Spoticast Beta (Mac)"). */
+const isSpoticast = (d: Device) => /^spoticast\b/i.test(d.name);
+
 /**
- * The device to hand playback over to for "Continue in Spotify": any device
- * but this browser, preferring a phone on touch devices and a computer
- * otherwise, then whichever is active.
+ * The Spotify app to hand playback over to for "Continue in Spotify": one
+ * on the same kind of device as this one (a phone or tablet on touch
+ * screens, else a computer), preferring the active one. Never a device of
+ * another kind nor another Spoticast player: with none, the caller just
+ * opens the app here and the user presses Play.
  */
 export function pickSpotifyAppDevice(
   devices: Device[],
   localDeviceId: string | undefined,
   preferMobile: boolean,
 ): Device | undefined {
+  const kinds = preferMobile ? ['Smartphone', 'Tablet'] : ['Computer'];
   const candidates = devices.filter(
-    (d) => d.id && d.id !== localDeviceId && !d.is_restricted,
+    (d) =>
+      d.id &&
+      d.id !== localDeviceId &&
+      !d.is_restricted &&
+      !isSpoticast(d) &&
+      kinds.includes(d.type),
   );
-  const preferred = preferMobile ? ['Smartphone', 'Tablet'] : ['Computer'];
-  return (
-    candidates.find((d) => preferred.includes(d.type)) ??
-    candidates.find((d) => d.is_active) ??
-    candidates[0]
-  );
+  return candidates.find((d) => d.is_active) ?? candidates[0];
 }
 
 /** The preferred device among `devices`, or this browser when it is ready. */
