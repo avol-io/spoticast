@@ -228,6 +228,12 @@ export const en = {
     connecting: 'Connecting to Spotify…',
     switchToSpotify: 'Continue in Spotify',
     switchedTo: 'Playback moved to {{name}}',
+    pressPlayInSpotify: 'Press Play in Spotify to continue.',
+    pickDevice: 'Choose where to play',
+    pickDeviceHint:
+      "Your usual device isn't available. Play on another Spotify device, or open the Spotify app.",
+    openSpotifyApp: 'Open in Spotify',
+    cancel: 'Cancel',
     noDevice:
       'No device available. Open Spotify, or wait for the player to connect.',
     premiumRequired: 'Playback requires Spotify Premium.',

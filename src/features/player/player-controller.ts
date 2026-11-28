@@ -32,10 +32,10 @@ import {
 import { queueDrift, upcoming } from '../queue/queue-sync';
 import {
   currentPosition,
+  findPreferredDevice,
   finishedEpisode,
   fromApiState,
   fromSdkState,
-  pickPlaybackDevice,
   pickSpotifyAppDevice,
   type NowPlaying,
 } from './playback';
@@ -68,6 +68,8 @@ let archiveSyncing = false;
 let userActed = false;
 let volumeBeforeSync = 1;
 let uiBeforeSync: NowPlaying | null = null;
+/** The sync loaded the snapshot back into this browser. */
+let restoredHere = false;
 
 function userAction() {
   userActed = true;
@@ -359,12 +361,14 @@ async function sdkRegistered(): Promise<boolean> {
 
 /**
  * Runs a command on `deviceId`. When Spotify no longer knows that device
- * (404), it reconnects this browser if it was the one lost, picks the
- * preferred available device and tries once more.
+ * (404), it reconnects this browser if it was the one lost and tries once
+ * more on the preferred device. It never picks another device by itself:
+ * for a command of the user (`interactive`) it asks, otherwise it fails.
  */
 async function onLiveDevice(
   deviceId: string | undefined,
   run: (deviceId: string | undefined) => Promise<void>,
+  { interactive = false }: { interactive?: boolean } = {},
 ): Promise<void> {
   try {
     await run(deviceId);
@@ -380,17 +384,27 @@ async function onLiveDevice(
       localLost,
     });
     if (player && localLost) await reconnectSdk();
-    const picked = pickPlaybackDevice(
-      useSettings.getState().preferredDevice,
+    const preferred = findPreferredDevice(
+      useSettings.getState().preferredDevice ?? { kind: 'local' },
       devices.filter((d) => d.id !== deviceId),
       usePlayer.getState().localDeviceId,
     );
-    if (!picked || picked.deviceId === deviceId) {
+    if (preferred && preferred !== deviceId) {
+      diag('cmd', 'retry', { device: shortDevice(preferred) });
+      await run(preferred);
+      return;
+    }
+    if (!interactive) {
       diag('cmd', 'no device to retry on');
       throw error;
     }
-    diag('cmd', 'retry', { device: shortDevice(picked.deviceId) });
-    await run(picked.deviceId);
+    const choice = await askForDevice('lost');
+    if (choice?.kind === 'device') {
+      diag('cmd', 'retry', { device: shortDevice(choice.id), picked: true });
+      await run(choice.id);
+    } else if (choice?.kind === 'spotify') {
+      continueInSpotifyApp(await ensureQueuePlaylist());
+    }
   }
 }
 
@@ -520,48 +534,106 @@ function onTarget<T>(
 }
 
 /** How long a start waits for this browser's player to connect. */
-const SDK_START_WAIT_MS = 5_000;
+const SDK_START_WAIT_MS = 10_000;
+
+export type PlayDestination =
+  | { kind: 'device'; id: string }
+  | { kind: 'spotify' }
+  | null;
+
+let answerPrompt: ((choice: PlayDestination) => void) | null = null;
+
+/** Opens the device picker; resolves with the user's choice (null: cancelled). */
+function askForDevice(why: string): Promise<PlayDestination> {
+  diag('cmd', 'ask device', { why });
+  answerPrompt?.(null);
+  usePlayer.setState({ devicePrompt: true });
+  return new Promise((resolve) => {
+    answerPrompt = resolve;
+  });
+}
+
+/** Called by the device picker (see device-prompt-sheet). */
+export function answerDevicePrompt(choice: PlayDestination) {
+  const answer = answerPrompt;
+  answerPrompt = null;
+  usePlayer.setState({ devicePrompt: false });
+  diag('cmd', 'device picked', {
+    choice: choice?.kind === 'device' ? shortDevice(choice.id) : choice?.kind,
+  });
+  answer?.(choice);
+}
+
+/** This browser's device id once its player is ready; undefined if it fails or times out. */
+async function waitForThisBrowser(): Promise<string | undefined> {
+  const hint = setTimeout(() => toast(i18n.t('player.connecting')), 1000);
+  try {
+    const id = await waitForPlayer(
+      (s) =>
+        s.sdkStatus === 'ready' && s.localDeviceId
+          ? s.localDeviceId
+          : s.sdkStatus === 'error' || s.sdkStatus === 'unavailable'
+            ? null
+            : undefined,
+      SDK_START_WAIT_MS,
+    );
+    return id ?? undefined;
+  } finally {
+    clearTimeout(hint);
+  }
+}
 
 /**
- * Device to start playback on: where something is loaded, else the
- * preferred device (saving the default when there is no preference yet).
+ * Where a start plays: the device playing right now, else the preferred one
+ * (this browser by default, waiting for its player to connect). When that
+ * isn't available the user picks a device or opens the Spotify app: never
+ * another device chosen silently.
  */
-async function targetDevice(): Promise<string | undefined> {
+async function targetDevice(): Promise<PlayDestination> {
   const { nowPlaying, sdkStatus } = usePlayer.getState();
-  let { localDeviceId } = usePlayer.getState();
-  if (nowPlaying?.deviceId) {
+  if (nowPlaying?.deviceId && !nowPlaying.paused) {
     diag('cmd', 'target device', {
       device: shortDevice(nowPlaying.deviceId),
-      why: 'loaded',
+      why: 'playing',
     });
-    return nowPlaying.deviceId;
+    return { kind: 'device', id: nowPlaying.deviceId };
   }
-  const { preferredDevice, setPreferredDevice } = useSettings.getState();
-  const wantsLocal = !preferredDevice || preferredDevice.kind === 'local';
+  const preferred = useSettings.getState().preferredDevice ?? {
+    kind: 'local',
+  };
+  let id: string | undefined;
   let waitedMs: number | undefined;
-  // Just opened or reconnecting: wait for this browser rather than start
-  // on whatever other device comes first.
-  if (wantsLocal && !localDeviceId && sdkStatus === 'loading') {
-    const startedAt = Date.now();
-    localDeviceId = await waitForSdkReady(SDK_START_WAIT_MS);
-    waitedMs = Date.now() - startedAt;
+  if (preferred.kind === 'local') {
+    const { localDeviceId } = usePlayer.getState();
+    id = sdkStatus === 'ready' ? localDeviceId : undefined;
+    if (!id && sdkStatus !== 'error' && sdkStatus !== 'unavailable') {
+      // Just opened or reconnecting: wait for this browser.
+      const startedAt = Date.now();
+      id = await waitForThisBrowser();
+      waitedMs = Date.now() - startedAt;
+    }
+  } else {
+    id = findPreferredDevice(
+      preferred,
+      await getDevices(),
+      usePlayer.getState().localDeviceId,
+    );
   }
-  const localWins = wantsLocal && !!localDeviceId;
-  const devices = localWins ? [] : await getDevices();
-  const picked = pickPlaybackDevice(preferredDevice, devices, localDeviceId);
   diag('cmd', 'target device', {
-    device: shortDevice(picked?.deviceId),
-    why: localWins
-      ? 'local'
-      : preferredDevice?.kind === 'local'
-        ? 'fallback'
-        : 'preferred',
-    preferred: preferredDevice?.kind ?? null,
-    devices: devices.length,
+    device: shortDevice(id),
+    why: preferred.kind,
     waitedMs,
   });
-  if (picked && !preferredDevice) setPreferredDevice(picked.preference);
-  return picked?.deviceId;
+  if (id) return { kind: 'device', id };
+  return askForDevice(
+    preferred.kind === 'local' ? 'browser unavailable' : 'preferred missing',
+  );
+}
+
+/** Opens Up Next in the Spotify app, where the user presses Play. */
+function continueInSpotifyApp(playlistId: string) {
+  toast(i18n.t('player.pressPlayInSpotify'));
+  openSpotifyApp(playlistId);
 }
 
 // --- Up Next sync -------------------------------------------------------------
@@ -616,6 +688,8 @@ async function startUpNext(options: {
   deviceId: string | undefined;
   uri: string;
   positionMs: number;
+  /** Started by the user: a lost device makes it ask (see onLiveDevice). */
+  interactive?: boolean;
 }) {
   const playlistId = await ensureQueuePlaylist();
   await queueSettled();
@@ -629,13 +703,16 @@ async function startUpNext(options: {
       device: shortDevice(options.deviceId),
       order: order.length,
     });
-    await onLiveDevice(options.deviceId, (deviceId) =>
-      startPlayback({
-        deviceId,
-        contextUri: `spotify:playlist:${playlistId}`,
-        offsetUri: options.uri,
-        positionMs: options.positionMs,
-      }),
+    await onLiveDevice(
+      options.deviceId,
+      (deviceId) =>
+        startPlayback({
+          deviceId,
+          contextUri: `spotify:playlist:${playlistId}`,
+          offsetUri: options.uri,
+          positionMs: options.positionMs,
+        }),
+      { interactive: options.interactive },
     );
     loadedOrder = order;
     queueDirty = false;
@@ -645,14 +722,31 @@ async function startUpNext(options: {
 }
 
 /** Reloads the context on the current episode, keeping the position. */
-const reloadUpNext = (np: NowPlaying) =>
+const reloadUpNext = (np: NowPlaying, interactive = false) =>
   guarded(() =>
     startUpNext({
       deviceId: np.deviceId ?? undefined,
       uri: np.uri,
       positionMs: currentPosition(np),
+      interactive,
     }),
   );
+
+/** Starts Up Next from `uri` where targetDevice says, for a start of the user. */
+async function startUpNextHere(uri: string, positionMs: Promise<number>) {
+  const destination = await targetDevice();
+  if (!destination) return;
+  if (destination.kind === 'spotify') {
+    continueInSpotifyApp(await ensureQueuePlaylist());
+    return;
+  }
+  await startUpNext({
+    deviceId: destination.id,
+    uri,
+    positionMs: await positionMs,
+    interactive: true,
+  });
+}
 
 function reconcileQueue() {
   const np = usePlayer.getState().nowPlaying;
@@ -816,13 +910,9 @@ export function playEpisode(
   const np = usePlayer.getState().nowPlaying;
   if (np?.uri === episode.uri) return togglePlay();
   return launch(async () => {
-    const start = positionMs ?? startPosition(episode);
+    const start = Promise.resolve(positionMs ?? startPosition(episode));
     await moveToHead(episode);
-    await startUpNext({
-      deviceId: await targetDevice(),
-      uri: episode.uri,
-      positionMs: await start,
-    });
+    await startUpNextHere(episode.uri, start);
   });
 }
 
@@ -844,11 +934,7 @@ export function playAll(episodes: Episode[]): Promise<void> {
   return launch(async () => {
     const start = startPosition(head[0]);
     await prependToQueue(head);
-    await startUpNext({
-      deviceId: await targetDevice(),
-      uri: head[0].uri,
-      positionMs: await start,
-    });
+    await startUpNextHere(head[0].uri, start);
   });
 }
 
@@ -869,7 +955,7 @@ export function togglePlay(): Promise<void> {
   // Up Next changed while paused: resume with the new order.
   if (np.paused && queueDirty && inUpNext(np)) {
     diag('cmd', 'resume with new order', { ep: shortId(np.uri) });
-    return reloadUpNext(np);
+    return reloadUpNext(np, true);
   }
   return onTarget(np, np.paused ? 'resume' : 'pause', {
     // Not a toggle: a repeated command (lock screen) must not undo itself.
@@ -881,12 +967,15 @@ export function togglePlay(): Promise<void> {
         const positionMs = currentPosition(np);
         const upNext = inUpNext(np);
         // A device that disappeared has nothing loaded: start it over.
-        await onLiveDevice(deviceId, (id) =>
-          id === deviceId
-            ? startPlayback({ deviceId: id })
-            : upNext
-              ? startUpNext({ deviceId: id, uri, positionMs })
-              : startPlayback({ deviceId: id, uris: [uri], positionMs }),
+        await onLiveDevice(
+          deviceId,
+          (id) =>
+            id === deviceId
+              ? startPlayback({ deviceId: id })
+              : upNext
+                ? startUpNext({ deviceId: id, uri, positionMs })
+                : startPlayback({ deviceId: id, uris: [uri], positionMs }),
+          { interactive: true },
         );
       }),
   });
@@ -941,6 +1030,7 @@ export function next() {
         deviceId: np.deviceId ?? undefined,
         uri: following.uri,
         positionMs: await startPosition(following),
+        interactive: true,
       });
       await removeFromQueue(skipped, { silent: true });
     });
@@ -979,20 +1069,50 @@ export function transferTo(deviceId: string) {
       deviceId === localDeviceId && player && !(await sdkRegistered())
         ? await reconnectSdk()
         : deviceId;
-    await onLiveDevice(target, (id) =>
-      id ? transferPlayback(id, play) : Promise.reject(new Error('no device')),
+    await onLiveDevice(
+      target,
+      (id) =>
+        id
+          ? transferPlayback(id, play)
+          : Promise.reject(new Error('no device')),
+      { interactive: true },
     );
   });
 }
 
 /**
- * "Continue in Spotify": hands playback to the Spotify app (keeping the
- * position) and opens the app on the Spoticast playlist.
+ * Opens the playlist in the Spotify app; without the app installed the deep
+ * link does nothing, so it falls back to the web player.
+ */
+function openSpotifyApp(playlistId: string) {
+  const webUrl = `https://open.spotify.com/playlist/${playlistId}`;
+  const fallback = setTimeout(() => {
+    if (!document.hidden) window.open(webUrl, '_blank', 'noopener');
+  }, 1200);
+  document.addEventListener('visibilitychange', () => clearTimeout(fallback), {
+    once: true,
+  });
+  window.location.href = `spotify:playlist:${playlistId}`;
+}
+
+/**
+ * "Continue in Spotify": pauses this browser, hands playback to the Spotify
+ * app when it is reachable as a Connect device (keeping position and the
+ * play/pause state), and always opens the app on the Spoticast playlist.
+ * A closed app is not listed: then the user presses Play there.
  */
 export async function switchToSpotify(playlistId: string) {
   userAction();
   const { localDeviceId, nowPlaying } = usePlayer.getState();
+  const wasPlaying = !!nowPlaying && !nowPlaying.paused;
   try {
+    if (wasPlaying && nowPlaying.isLocal && player) {
+      patchNowPlaying({
+        paused: true,
+        positionMs: currentPosition(nowPlaying),
+      });
+      await player.pause();
+    }
     const preferMobile = window.matchMedia('(pointer: coarse)').matches;
     const device = pickSpotifyAppDevice(
       await getDevices(),
@@ -1002,9 +1122,12 @@ export async function switchToSpotify(playlistId: string) {
     diag('cmd', 'switch to Spotify', {
       device: shortDevice(device?.id),
       type: device?.type,
+      play: wasPlaying,
     });
-    if (device?.id && device.id !== nowPlaying?.deviceId) {
-      await transferPlayback(device.id, !!nowPlaying);
+    if (!device?.id) {
+      toast(i18n.t('player.pressPlayInSpotify'));
+    } else if (device.id !== nowPlaying?.deviceId) {
+      await transferPlayback(device.id, wasPlaying);
       toast(i18n.t('player.switchedTo', { name: device.name }));
     }
   } catch (error) {
@@ -1012,15 +1135,7 @@ export async function switchToSpotify(playlistId: string) {
     reportPlaybackError(error);
   }
   schedulePoll(1500);
-  const webUrl = `https://open.spotify.com/playlist/${playlistId}`;
-  // Without the app installed the deep link does nothing: fall back to web.
-  const fallback = setTimeout(() => {
-    if (!document.hidden) window.open(webUrl, '_blank', 'noopener');
-  }, 1200);
-  document.addEventListener('visibilitychange', () => clearTimeout(fallback), {
-    once: true,
-  });
-  window.location.href = `spotify:playlist:${playlistId}`;
+  openSpotifyApp(playlistId);
 }
 
 // --- Archive sync -------------------------------------------------------------
@@ -1111,6 +1226,7 @@ export function archiveSyncDeps(): ArchiveSyncDeps {
         4000,
       );
       await player?.pause();
+      restoredHere = true;
     },
     verify: async (id) => {
       // Resume points take a moment to update server-side.
@@ -1135,14 +1251,27 @@ export function archiveSyncDeps(): ArchiveSyncDeps {
       diag('archive', syncing ? 'silent sync start' : 'silent sync end');
       if (syncing) {
         userActed = false;
+        restoredHere = false;
         uiBeforeSync = usePlayer.getState().nowPlaying;
         archiveSyncing = true;
       } else if (archiveSyncing) {
         archiveSyncing = false;
         // Show what was loaded before, not the silently completed episode.
+        // The restore loaded it into this browser, even if it was elsewhere.
+        const { localDeviceId, localDeviceName } = usePlayer.getState();
         usePlayer.setState({
           nowPlaying: uiBeforeSync
-            ? { ...uiBeforeSync, paused: true, updatedAt: Date.now() }
+            ? {
+                ...uiBeforeSync,
+                ...(restoredHere &&
+                  localDeviceId && {
+                    deviceId: localDeviceId,
+                    deviceName: localDeviceName,
+                    isLocal: true,
+                  }),
+                paused: true,
+                updatedAt: Date.now(),
+              }
             : null,
         });
       }

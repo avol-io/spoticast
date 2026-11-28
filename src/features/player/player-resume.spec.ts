@@ -9,6 +9,8 @@ import * as archive from '../archive/archive-playlist';
 import type { NowPlaying } from './playback';
 import { useSettings } from '../../lib/storage/settings';
 import {
+  answerDevicePrompt,
+  archiveSyncDeps,
   initPlayer,
   pause,
   playEpisode,
@@ -224,6 +226,60 @@ describe('back from the background', () => {
     });
   });
 
+  it('shows the episode restored after an archive sync as loaded here', async () => {
+    vi.spyOn(endpoints, 'startPlayback').mockResolvedValue();
+    vi.spyOn(endpoints, 'getPlaybackState').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const { localDeviceId } = usePlayer.getState();
+    // Paused on the phone before the sync.
+    usePlayer.setState({
+      nowPlaying: {
+        uri: 'spotify:episode:a',
+        contextUri: 'spotify:playlist:pl',
+        positionMs: 1000,
+        isLocal: false,
+        paused: true,
+        deviceId: 'phone',
+        deviceName: 'Phone',
+      } as NowPlaying,
+    });
+    const deps = archiveSyncDeps();
+    deps.setSyncing(true);
+    const restoring = deps.restore({
+      contextUri: 'spotify:playlist:pl',
+      uri: 'spotify:episode:a',
+      positionMs: 1000,
+    });
+    // The SDK reports the snapshot loaded here.
+    FakePlayer.last.emit('player_state_changed', {
+      paused: true,
+      position: 1000,
+      duration: 3_600_000,
+      context: { uri: 'spotify:playlist:pl' },
+      track_window: {
+        current_track: {
+          uri: 'spotify:episode:a',
+          id: 'a',
+          type: 'episode',
+          name: 'A',
+          album: { name: 'Show', uri: 'spotify:show:s', images: [] },
+          artists: [],
+          duration_ms: 3_600_000,
+          media_type: 'audio',
+        },
+      },
+    });
+    await restoring;
+    deps.setSyncing(false);
+    expect(usePlayer.getState().nowPlaying).toMatchObject({
+      uri: 'spotify:episode:a',
+      deviceId: localDeviceId,
+      isLocal: true,
+      paused: true,
+    });
+  });
+
   describe('starting before this browser is connected', () => {
     let readyId: string | undefined;
     let play: ReturnType<typeof vi.spyOn>;
@@ -271,19 +327,46 @@ describe('back from the background', () => {
       );
     });
 
-    it('falls back to another device when it never connects', async () => {
+    it('asks where to play when it never connects', async () => {
       const started = playEpisode(episode);
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.waitFor(() =>
+        expect(usePlayer.getState().devicePrompt).toBe(true),
+      );
+      expect(play).not.toHaveBeenCalled();
+      answerDevicePrompt({ kind: 'device', id: 'other' });
       await started;
       expect(play).toHaveBeenCalledWith(
         expect.objectContaining({ deviceId: 'other' }),
       );
       expect(snapshotLog()).toContainEqual(
         expect.objectContaining({
-          e: 'target device',
-          d: expect.objectContaining({ why: 'fallback' }),
+          e: 'ask device',
+          d: expect.objectContaining({ why: 'browser unavailable' }),
         }),
       );
+    });
+
+    it('opens the Spotify app when the user asks for it', async () => {
+      const started = playEpisode(episode);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.waitFor(() =>
+        expect(usePlayer.getState().devicePrompt).toBe(true),
+      );
+      answerDevicePrompt({ kind: 'spotify' });
+      await started;
+      expect(play).not.toHaveBeenCalled();
+    });
+
+    it('asks at once when this browser cannot play', async () => {
+      usePlayer.setState({ sdkStatus: 'error' });
+      const started = playEpisode(episode);
+      await vi.waitFor(() =>
+        expect(usePlayer.getState().devicePrompt).toBe(true),
+      );
+      answerDevicePrompt(null);
+      await started;
+      expect(play).not.toHaveBeenCalled();
     });
   });
 });

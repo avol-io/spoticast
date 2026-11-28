@@ -174,24 +174,3 @@ export const preferenceFor = (
         name: device.name,
         type: device.type,
       };
-
-/**
- * Where to start playback when nothing is playing: the preferred device if
- * available, else this browser, else the first phone, else any device.
- * `preference` is what to save when none is saved yet.
- */
-export function pickPlaybackDevice(
-  preferred: PreferredDevice | null,
-  devices: Device[],
-  localDeviceId: string | undefined,
-): { deviceId: string; preference: PreferredDevice } | undefined {
-  const found = findPreferredDevice(preferred, devices, localDeviceId);
-  if (found && preferred) return { deviceId: found, preference: preferred };
-  if (localDeviceId)
-    return { deviceId: localDeviceId, preference: { kind: 'local' } };
-  const usable = devices.filter((d) => d.id && !d.is_restricted);
-  const device = usable.find((d) => d.type === 'Smartphone') ?? usable[0];
-  return device?.id
-    ? { deviceId: device.id, preference: preferenceFor(device, localDeviceId) }
-    : undefined;
-}

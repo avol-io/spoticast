@@ -17,6 +17,7 @@ import {
   startPolling,
   watchQueue,
 } from './player-controller';
+import DevicePromptSheet from './device-prompt-sheet';
 import { usePlayer } from './player-store';
 
 /** Lock screen / notification controls for playback in this browser. */
@@ -111,7 +112,7 @@ function useArchiveSync() {
 
 /**
  * Starts the player, device polling, the Up Next playlist and its sync with
- * the device; renders nothing.
+ * the device; renders the device prompt.
  */
 export function PlayerRuntime() {
   useEffect(() => {
@@ -139,7 +140,7 @@ export function PlayerRuntime() {
   }, []);
   useMediaSession();
   useArchiveSync();
-  return null;
+  return <DevicePromptSheet />;
 }
 
 export default PlayerRuntime;

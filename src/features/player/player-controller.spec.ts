@@ -5,6 +5,7 @@ import * as endpoints from '../../lib/spotify/endpoints';
 import type { Device, Episode } from '../../lib/spotify/types';
 import { usePositions } from '../../lib/storage/positions';
 import { useSettings } from '../../lib/storage/settings';
+import { useToasts } from '../../lib/storage/toasts';
 import {
   moveInQueue,
   queueKey,
@@ -15,12 +16,14 @@ import { useQueueStore } from '../queue/queue-store';
 import type { NowPlaying } from './playback';
 import {
   PLAY_ALL_LIMIT,
+  answerDevicePrompt,
   playAll,
   playEpisode,
   resetQueueSync,
   savePlaybackPosition,
   seekTo,
   setNowPlaying,
+  switchToSpotify,
   togglePlay,
   watchQueue,
 } from './player-controller';
@@ -178,8 +181,15 @@ describe('Up Next sync', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it('starts on another device when Spotify lost the target', async () => {
-    useSettings.setState({ preferredDevice: null });
+  it('retries on the preferred device when Spotify lost the target', async () => {
+    useSettings.setState({
+      preferredDevice: {
+        kind: 'remote',
+        id: 'phone',
+        name: 'Pixel',
+        type: 'Smartphone',
+      },
+    });
     vi.spyOn(endpoints, 'getDevices').mockResolvedValue([
       { id: 'phone', name: 'Pixel', type: 'Smartphone' } as Device,
     ]);
@@ -190,6 +200,38 @@ describe('Up Next sync', () => {
       'speaker',
       'phone',
     ]);
+  });
+
+  it('asks where to play when Spotify lost the target and no preferred device is there', async () => {
+    useSettings.setState({ preferredDevice: null });
+    vi.spyOn(endpoints, 'getDevices').mockResolvedValue([
+      { id: 'phone', name: 'Pixel', type: 'Smartphone' } as Device,
+    ]);
+    await startA();
+    play.mockRejectedValueOnce(new SpotifyApiError(404, 'Device not found'));
+    const started = playEpisode(ep('b'));
+    await vi.waitFor(() =>
+      expect(usePlayer.getState().devicePrompt).toBe(true),
+    );
+    expect(play).toHaveBeenCalledTimes(1);
+    answerDevicePrompt({ kind: 'device', id: 'phone' });
+    await started;
+    expect(play.mock.calls.map(([options]) => options.deviceId)).toEqual([
+      'speaker',
+      'phone',
+    ]);
+  });
+
+  it('fails without asking when a reload of its own lost the device', async () => {
+    useSettings.setState({ preferredDevice: null });
+    vi.spyOn(endpoints, 'getDevices').mockResolvedValue([]);
+    await startA();
+    play.mockRejectedValue(new SpotifyApiError(404, 'Device not found'));
+    // Up Next changes under the playing episode: the controller reloads.
+    await moveInQueue(1, 3);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(play).toHaveBeenCalled();
+    expect(usePlayer.getState().devicePrompt).toBe(false);
   });
 
   it('leaves the device alone when the order is unchanged', async () => {
@@ -215,7 +257,8 @@ describe('playAll', () => {
       episodes: [ep('a')],
       otherCount: 0,
     });
-    usePlayer.setState({ nowPlaying: playing('a', { paused: true }) });
+    // Playing on the speaker: the start stays there.
+    usePlayer.setState({ nowPlaying: playing('a') });
   });
 
   afterEach(() => {
@@ -250,7 +293,14 @@ describe('a start in flight', () => {
     resetQueuePlaylistCache();
     resetQueueSync();
     useQueueStore.setState({ playlistId: 'pl', userId: 'me' });
-    useSettings.setState({ preferredDevice: null });
+    useSettings.setState({
+      preferredDevice: {
+        kind: 'remote',
+        id: 'speaker',
+        name: 'Speaker',
+        type: 'Speaker',
+      },
+    });
     vi.spyOn(endpoints, 'libraryContains').mockResolvedValue([true]);
     vi.spyOn(endpoints, 'getPlaybackState').mockReturnValue(
       new Promise(() => undefined),
@@ -330,7 +380,17 @@ describe('start position', () => {
     ['this browser', { deviceId: 'sdk', isLocal: true }],
   ])('on %s', (_, device) => {
     beforeEach(() => {
+      // Nothing plays: the start goes to the preferred device.
+      useSettings.setState({
+        preferredDevice: device.isLocal
+          ? { kind: 'local' }
+          : { kind: 'remote', id: 'speaker', name: 'Speaker', type: 'Speaker' },
+      });
+      vi.spyOn(endpoints, 'getDevices').mockResolvedValue([
+        { id: 'speaker', name: 'Speaker', type: 'Speaker' } as Device,
+      ]);
       usePlayer.setState({
+        sdkStatus: device.isLocal ? 'ready' : 'idle',
         localDeviceId: device.isLocal ? 'sdk' : undefined,
         nowPlaying: playing('z', { paused: true, ...device }),
       });
@@ -436,6 +496,14 @@ describe('diagnostics log', () => {
   });
 
   it('logs the retry when the device is gone', async () => {
+    useSettings.setState({
+      preferredDevice: {
+        kind: 'remote',
+        id: 'phone',
+        name: 'Phone',
+        type: 'Smartphone',
+      },
+    });
     usePlayer.setState({
       nowPlaying: playing('a', { paused: true, contextUri: null }),
     });
@@ -453,6 +521,56 @@ describe('diagnostics log', () => {
         ['device not found', 'speaker'],
         ['retry', 'phone'],
       ]),
+    );
+  });
+});
+
+describe('switchToSpotify', () => {
+  const device = (id: string, type: string) =>
+    ({ id, type, name: id, is_active: false, is_restricted: false }) as Device;
+
+  beforeEach(() => {
+    vi.spyOn(endpoints, 'getPlaybackState').mockReturnValue(
+      new Promise(() => undefined),
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    usePlayer.setState({ nowPlaying: null, localDeviceId: undefined });
+    useToasts.setState({ toasts: [] });
+  });
+
+  it('keeps a paused episode paused on the Spotify app', async () => {
+    usePlayer.setState({
+      localDeviceId: 'web',
+      nowPlaying: playing('a', {
+        paused: true,
+        deviceId: 'web',
+        isLocal: true,
+      }),
+    });
+    vi.spyOn(endpoints, 'getDevices').mockResolvedValue([
+      device('web', 'Computer'),
+      device('phone', 'Smartphone'),
+    ]);
+    const transfer = vi
+      .spyOn(endpoints, 'transferPlayback')
+      .mockResolvedValue();
+    await switchToSpotify('pl');
+    expect(transfer).toHaveBeenCalledWith('phone', false);
+  });
+
+  it('tells the user to press Play when the app is not reachable', async () => {
+    usePlayer.setState({ localDeviceId: 'web', nowPlaying: playing('a') });
+    vi.spyOn(endpoints, 'getDevices').mockResolvedValue([
+      device('web', 'Computer'),
+    ]);
+    const transfer = vi.spyOn(endpoints, 'transferPlayback');
+    await switchToSpotify('pl');
+    expect(transfer).not.toHaveBeenCalled();
+    expect(useToasts.getState().toasts.at(-1)?.message).toBe(
+      'Press Play in Spotify to continue.',
     );
   });
 });

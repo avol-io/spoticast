@@ -235,6 +235,12 @@ export const it: Dictionary = {
     connecting: 'Connessione a Spotify…',
     switchToSpotify: 'Passa a Spotify',
     switchedTo: 'Riproduzione spostata su {{name}}',
+    pressPlayInSpotify: 'Premi Play in Spotify per continuare.',
+    pickDevice: 'Scegli dove riprodurre',
+    pickDeviceHint:
+      "Il dispositivo che usi di solito non è disponibile. Riproduci su un altro dispositivo Spotify o apri l'app Spotify.",
+    openSpotifyApp: 'Apri in Spotify',
+    cancel: 'Annulla',
     noDevice:
       'Nessun dispositivo disponibile. Apri Spotify o attendi che il player si colleghi.',
     premiumRequired: 'La riproduzione richiede Spotify Premium.',

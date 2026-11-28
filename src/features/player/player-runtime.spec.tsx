@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, waitFor } from '@testing-library/react';
 import * as archive from '../archive/archive-playlist';
 import * as controller from './player-controller';
@@ -19,7 +20,11 @@ describe('PlayerRuntime', () => {
       .mockResolvedValue('pl');
     vi.spyOn(queue, 'pruneFinishedFromQueue').mockResolvedValue();
     const sync = vi.spyOn(archive, 'syncArchive').mockResolvedValue();
-    const { unmount } = render(<PlayerRuntime />);
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PlayerRuntime />
+      </QueryClientProvider>,
+    );
     expect(init).toHaveBeenCalledTimes(1);
     expect(sync).toHaveBeenCalledTimes(1);
     // The archive comes first, so pruning Up Next sees it.
