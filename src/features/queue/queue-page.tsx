@@ -30,6 +30,7 @@ import Menu from '../../app/ui/menu';
 import PageHeader from '../../app/ui/page-header';
 import Sheet from '../../app/ui/sheet';
 import SpotifyIcon from '../../app/ui/spotify-icon';
+import { usePositions } from '../../lib/storage/positions';
 import { episodeProgress, formatDuration } from '../../lib/episodes';
 import type { Episode } from '../../lib/spotify/types';
 import { PlayButton } from '../player/episode-actions';
@@ -165,8 +166,9 @@ export function QueuePage() {
   const episodes = useMemo(() => queue.data?.episodes ?? [], [queue.data]);
   const selection = useSelectableList('queue', 'queue', episodes);
   const uris = episodes.map((ep) => ep.uri);
+  const positions = usePositions((s) => s.positions);
   const remainingMs = episodes.reduce(
-    (sum, ep) => sum + episodeProgress(ep).remainingMs,
+    (sum, ep) => sum + episodeProgress(ep, positions[ep.uri]?.ms).remainingMs,
     0,
   );
 

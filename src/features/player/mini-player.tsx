@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconButton from '../../app/ui/icon-button';
 import { useDominantColor } from '../../lib/color/dominant';
+import { usePositions } from '../../lib/storage/positions';
 import { episodeProgress, pickImage } from '../../lib/episodes';
 import { useSettings } from '../../lib/storage/settings';
 import { useQueue } from '../queue/queue';
@@ -53,6 +54,7 @@ export function MiniPlayer() {
   const position = usePlaybackPosition();
   const queue = useQueue();
   const head = np ? undefined : queue.data?.episodes[0];
+  const positions = usePositions((s) => s.positions);
   const image = np
     ? np.image
     : head && pickImage(head.images?.length ? head.images : head.show.images);
@@ -63,7 +65,7 @@ export function MiniPlayer() {
       ? (position / np.durationMs) * 100
       : 0
     : head
-      ? episodeProgress(head).fraction * 100
+      ? episodeProgress(head, positions[head.uri]?.ms).fraction * 100
       : 0;
   const rowClass = 'flex min-w-0 flex-1 items-center gap-3 text-left';
 

@@ -19,10 +19,18 @@ export interface Progress {
   remainingMs: number;
 }
 
-export function episodeProgress(episode: SimplifiedEpisode): Progress {
+/**
+ * How far the episode is. `savedMs` is where this app last saw it (see
+ * lib/storage/positions): Spotify's resume point lags behind and cached
+ * episodes go stale, so the further of the two wins, as when starting it.
+ */
+export function episodeProgress(
+  episode: SimplifiedEpisode,
+  savedMs = 0,
+): Progress {
   const position = episode.resume_point?.fully_played
     ? episode.duration_ms
-    : (episode.resume_point?.resume_position_ms ?? 0);
+    : Math.max(episode.resume_point?.resume_position_ms ?? 0, savedMs);
   const fraction =
     episode.duration_ms > 0 ? Math.min(1, position / episode.duration_ms) : 0;
   return {

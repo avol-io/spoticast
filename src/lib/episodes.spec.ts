@@ -49,6 +49,18 @@ describe('episode helpers', () => {
     ).toBe(1);
   });
 
+  it('counts where the app last saw the episode when further on', () => {
+    const started = episode({
+      resume_point: { fully_played: false, resume_position_ms: 900_000 },
+    });
+    expect(episodeProgress(started, 1_800_000).fraction).toBe(0.5);
+    expect(episodeProgress(started, 60_000).fraction).toBe(0.25);
+    const done = episode({
+      resume_point: { fully_played: true, resume_position_ms: 0 },
+    });
+    expect(episodeProgress(done, 60_000).fraction).toBe(1);
+  });
+
   it('formats durations and clocks', () => {
     expect(formatDuration(45 * 60_000, 'en')).toBe('45m');
     expect(formatDuration(65 * 60_000, 'en')).toBe('1h 5m');

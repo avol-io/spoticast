@@ -2,6 +2,7 @@ import { Archive, Check, Undo2, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { usePositions } from '../../lib/storage/positions';
 import { episodeProgress, formatDuration, pickImage } from '../../lib/episodes';
 import type { SimplifiedEpisode } from '../../lib/spotify/types';
 import { useArchiveStatus } from '../archive/use-archive';
@@ -35,7 +36,8 @@ export function EpisodeStatus({
   const { t, i18n } = useTranslation();
   const status = useArchiveStatus(episode);
   const played = status === 'played';
-  const progress = episodeProgress(episode);
+  const savedMs = usePositions((s) => s.positions[episode.uri]?.ms);
+  const progress = episodeProgress(episode, savedMs);
   const inProgress =
     progress.started && !status && !episode.resume_point?.fully_played;
 
