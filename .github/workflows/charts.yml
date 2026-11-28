@@ -34,6 +34,14 @@ jobs:
       - name: Download charts
         run: node scripts/fetch-charts.mjs
 
+      # FTP_SERVER_DIR may or may not end with a slash ("/htdocs" would become
+      # "/htdocscharts/" with a plain concatenation).
+      - name: Resolve charts folder
+        id: dir
+        env:
+          BASE: ${{ vars.FTP_SERVER_DIR || './' }}
+        run: echo "path=${BASE%/}/charts/" >> "$GITHUB_OUTPUT"
+
       - name: Upload charts via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -42,4 +50,4 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
           local-dir: public/charts/
-          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}charts/
+          server-dir: ${{ steps.dir.outputs.path }}
