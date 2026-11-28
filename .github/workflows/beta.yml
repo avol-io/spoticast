@@ -47,7 +47,7 @@ jobs:
       tag: ${{ steps.next.outputs.tag }}
       release_url: ${{ steps.next.outputs.release_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # all tags, to number the beta
 
