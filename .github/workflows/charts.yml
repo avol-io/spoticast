@@ -3,7 +3,8 @@
 # the charts/ folder on the FTP hosting: no build, no full deploy. (The beta on
 # GitHub Pages gets a snapshot at each deploy instead.)
 #
-# Uses the same secrets/variables as deploy.yml (FTP_*).
+# Uses the same secrets/variables as deploy.yml (FTP_*), so it runs in the
+# production environment where they are stored.
 name: charts
 
 on:
@@ -19,12 +20,13 @@ jobs:
   charts:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: scripts
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 
