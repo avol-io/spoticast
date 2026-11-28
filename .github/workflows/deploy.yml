@@ -51,7 +51,7 @@ jobs:
     # Pages deploys must run in the github-pages environment. Production holds
     # one FTP session at a time, shared with the charts workflow.
     environment:
-      name: ${{ (github.event.release.prerelease || contains(inputs.tag, '-')) && 'github-pages' || 'production' }}
+      name: ${{ (github.event.release.prerelease || contains(inputs.tag, '-')) && 'github-pages' || 'host' }}
       url: ${{ steps.pages.outputs.page_url || 'https://spoticast.it' }}
     concurrency:
       group: ${{ (github.event.release.prerelease || contains(inputs.tag, '-')) && 'pages' || 'ftp' }}
