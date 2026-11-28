@@ -4,7 +4,7 @@
 # GitHub Pages gets a snapshot at each deploy instead.)
 #
 # Uses the same secrets/variables as deploy.yml (FTP_*), so it runs in the
-# production environment where they are stored.
+# host environment where they are stored.
 name: charts
 
 on:
@@ -20,7 +20,7 @@ jobs:
   charts:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: production
+    environment: host
     steps:
       - uses: actions/checkout@v5
         with:
