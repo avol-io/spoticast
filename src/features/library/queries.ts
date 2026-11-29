@@ -23,6 +23,7 @@ import type {
   SimplifiedEpisode,
   SimplifiedShow,
 } from '../../lib/spotify/types';
+import type { PodcastSort } from '../../lib/storage/library-prefs';
 import { toast } from '../../lib/storage/toasts';
 
 export const libraryKeys = {
@@ -32,6 +33,8 @@ export const libraryKeys = {
   latestEpisodes: (showId: string) => ['episodes', showId, 'latest'] as const,
   /** Every page, loaded on demand in the podcast detail. */
   allEpisodes: (showId: string) => ['episodes', showId, 'all'] as const,
+  /** Every page from the oldest episode, for the "Oldest first" order. */
+  oldestEpisodes: (showId: string) => ['episodes', showId, 'oldest'] as const,
   /** Prefix matching both episode queries of a show (or of every show). */
   episodes: (showId?: string) =>
     (showId ? ['episodes', showId] : ['episodes']) as readonly string[],
@@ -74,20 +77,74 @@ export function useShow(id: string) {
   });
 }
 
-export function useShowEpisodes(showId: string) {
+/**
+ * The page of episodes just before position `end` (exclusive), oldest first.
+ * The API only lists newest first, so the oldest episodes are at the end.
+ * `end` null = the first page: it ends at the total, taken from `knownTotal`
+ * when the cache has it.
+ */
+export async function getOldestEpisodes(
+  showId: string,
+  end: number | null,
+  signal?: AbortSignal,
+  knownTotal?: number,
+): Promise<Paging<SimplifiedEpisode>> {
+  const read = async (to: number) => {
+    if (to <= 0)
+      return {
+        href: '',
+        items: [],
+        limit: 0,
+        next: null,
+        offset: 0,
+        previous: null,
+        total: 0,
+      };
+    const offset = Math.max(0, to - PAGE_SIZE);
+    const page = await getShowEpisodes(showId, offset, signal, to - offset);
+    return { ...page, items: [...page.items].reverse() };
+  };
+  if (end !== null) return read(end);
+  const total =
+    knownTotal || (await getShowEpisodes(showId, 0, signal, 1)).total;
+  const page = await read(total);
+  // Episodes released since the cached total moved the end: read again.
+  return page.total === total ? page : read(page.total);
+}
+
+export function useShowEpisodes(showId: string, sort: PodcastSort = 'newest') {
   const qc = useQueryClient();
   const latestKey = libraryKeys.latestEpisodes(showId);
+  const oldest = sort === 'oldest';
   return useInfiniteQuery({
-    queryKey: libraryKeys.allEpisodes(showId),
+    queryKey: oldest
+      ? libraryKeys.oldestEpisodes(showId)
+      : libraryKeys.allEpisodes(showId),
+    // Newest: the offset of the page. Oldest: where the page ends.
     queryFn: ({ pageParam, signal }) =>
-      getShowEpisodes(showId, pageParam, signal),
-    initialPageParam: 0,
+      oldest
+        ? getOldestEpisodes(
+            showId,
+            pageParam,
+            signal,
+            qc.getQueryData<Paging<SimplifiedEpisode>>(latestKey)?.total,
+          )
+        : getShowEpisodes(showId, pageParam ?? 0, signal),
+    initialPageParam: (oldest ? null : 0) as number | null,
     getNextPageParam: (last: Paging<SimplifiedEpisode>) =>
-      last.next ? last.offset + last.limit : undefined,
+      oldest
+        ? last.offset > 0
+          ? last.offset
+          : undefined
+        : last.next
+          ? last.offset + last.limit
+          : undefined,
     staleTime: 10 * MINUTE,
     // Reuse the home's first page so the detail opens without a request.
     initialData: () => {
-      const latest = qc.getQueryData<Paging<SimplifiedEpisode>>(latestKey);
+      const latest = oldest
+        ? undefined
+        : qc.getQueryData<Paging<SimplifiedEpisode>>(latestKey);
       return latest ? { pages: [latest], pageParams: [0] } : undefined;
     },
     initialDataUpdatedAt: () => qc.getQueryState(latestKey)?.dataUpdatedAt,
@@ -98,7 +155,13 @@ export function useShowEpisodes(showId: string) {
 export function flattenEpisodes(
   data: InfiniteData<Paging<SimplifiedEpisode>> | undefined,
 ) {
-  return data?.pages.flatMap((page) => page.items.filter(Boolean)) ?? [];
+  // Pages can overlap by an episode when new ones are released while scrolling.
+  const seen = new Set<string>();
+  return (
+    data?.pages.flatMap((page) =>
+      page.items.filter((ep) => ep && !seen.has(ep.id) && seen.add(ep.id)),
+    ) ?? []
+  );
 }
 
 export interface Badge {

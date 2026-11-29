@@ -6,6 +6,7 @@ import { libraryKeys } from '../library/queries';
 import { useArchiveStore } from '../archive/archive-store';
 import { useFilters } from '../../lib/storage/filters';
 import { emptyCriteria } from '../../lib/filters/engine';
+import { useLibraryPrefs } from '../../lib/storage/library-prefs';
 
 import PodcastPage from './podcast-page';
 
@@ -38,6 +39,17 @@ function renderPage(url = '/podcast/s1') {
     next: null,
     offset: 0,
     limit: 50,
+  });
+  qc.setQueryData(libraryKeys.oldestEpisodes('s1'), {
+    pages: [
+      {
+        items: [episode('3', false), episode('2', true), episode('1', false)],
+        next: null,
+        offset: 0,
+        limit: 3,
+      },
+    ],
+    pageParams: [null],
   });
   const router = createMemoryRouter(
     [{ path: '/podcast/:showId', element: <PodcastPage /> }],
@@ -131,5 +143,31 @@ describe('PodcastPage', () => {
       within(screen.getByRole('tabpanel')).getByText('Episode 1'),
     ).toBeInTheDocument();
     expect(useFilters.getState().podcast.s1).toBeUndefined();
+  });
+
+  it('lists the episodes from the oldest and remembers it per podcast', async () => {
+    renderPage();
+    const titles = () =>
+      within(screen.getByRole('tabpanel'))
+        .getAllByText(/^Episode \d$/)
+        .map((node) => node.textContent);
+    expect(titles()).toEqual(['Episode 1', 'Episode 3']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Order' }));
+    await userEvent.click(
+      screen.getByRole('menuitemradio', { name: 'Oldest first' }),
+    );
+    expect(titles()).toEqual(['Episode 3', 'Episode 1']);
+    expect(useLibraryPrefs.getState().episodeSort).toEqual({ s1: 'oldest' });
+    expect(screen.getByRole('button', { name: 'Order' })).toHaveClass(
+      'bg-accent/20',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Order' }));
+    await userEvent.click(
+      screen.getByRole('menuitemradio', { name: 'Newest first' }),
+    );
+    expect(titles()).toEqual(['Episode 1', 'Episode 3']);
+    expect(useLibraryPrefs.getState().episodeSort).toEqual({});
   });
 });

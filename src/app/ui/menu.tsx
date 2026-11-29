@@ -18,17 +18,19 @@ export interface MenuProps {
   items: MenuItem[];
   /** Optional heading inside the popover. */
   title?: string;
+  /** Extra classes for the trigger (e.g. to show a non-default choice). */
+  className?: string;
 }
 
 /** Icon button that opens a small anchored list of actions. */
-export function Menu({ label, icon, items, title }: MenuProps) {
+export function Menu({ label, icon, items, title, className }: MenuProps) {
   return (
     <Popover
       label={label}
       role="menu"
       className="min-w-56 py-1.5"
       trigger={(props) => (
-        <IconButton label={label} {...props}>
+        <IconButton label={label} className={className} {...props}>
           {icon}
         </IconButton>
       )}

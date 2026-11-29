@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowDownUp,
   Headphones,
   ListChecks,
   SlidersHorizontal,
@@ -15,12 +16,14 @@ import { useIsArchived } from '../archive/use-archive';
 import FilterSummary from '../filters/filter-summary';
 import PodcastFilterSheet from '../filters/podcast-filter-sheet';
 import IconButton from '../../app/ui/icon-button';
+import Menu from '../../app/ui/menu';
 import {
   emptyCriteria,
   isEmptyCriteria,
   matchesCriteria,
 } from '../../lib/filters/engine';
 import { useFilters } from '../../lib/storage/filters';
+import { useLibraryPrefs } from '../../lib/storage/library-prefs';
 import EpisodeActions from '../player/episode-actions';
 import { flattenEpisodes, useShow, useShowEpisodes } from '../library/queries';
 import type { Episode } from '../../lib/spotify/types';
@@ -57,7 +60,9 @@ export function PodcastPage() {
   const [params, setParams] = useSearchParams();
 
   const show = useShow(showId);
-  const episodesQuery = useShowEpisodes(showId);
+  const sort = useLibraryPrefs((s) => s.episodeSort[showId]) ?? 'newest';
+  const setEpisodeSort = useLibraryPrefs((s) => s.setEpisodeSort);
+  const episodesQuery = useShowEpisodes(showId, sort);
   const isArchived = useIsArchived();
   const accent = useDominantColor(pickImage(show.data?.images, 300));
   useDocumentTitle(show.data?.name);
@@ -179,6 +184,23 @@ export function PodcastPage() {
               >
                 <ListChecks />
               </IconButton>
+              <Menu
+                label={t('podcast.sort')}
+                title={t('podcast.sort')}
+                icon={<ArrowDownUp />}
+                className={
+                  sort === 'oldest' ? 'bg-accent/20 text-accent-ink' : ''
+                }
+                items={(['newest', 'oldest'] as const).map((value) => ({
+                  label: t(
+                    value === 'newest'
+                      ? 'podcast.sortNewest'
+                      : 'podcast.sortOldest',
+                  ),
+                  checked: sort === value,
+                  onSelect: () => setEpisodeSort(showId, value),
+                }))}
+              />
               <IconButton
                 label={t('filters.filter')}
                 aria-pressed={filtered}
@@ -288,7 +310,9 @@ export function PodcastPage() {
                 >
                   {isFetchingNextPage
                     ? t('podcast.loadingMore')
-                    : t('podcast.loadMore')}
+                    : sort === 'oldest'
+                      ? t('podcast.loadNewer')
+                      : t('podcast.loadMore')}
                 </button>
               </div>
             )}

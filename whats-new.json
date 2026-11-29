@@ -1,5 +1,11 @@
 [
   {
+    "id": "podcast-oldest-first",
+    "type": "new",
+    "en": "In a podcast's page you can list the episodes from the oldest: tap Order and choose “Oldest first”. Each podcast remembers its order.",
+    "it": "Nella pagina di un podcast puoi elencare gli episodi dal più vecchio: tocca Ordine e scegli “Meno recenti”. Ogni podcast ricorda il suo ordine."
+  },
+  {
     "id": "whats-new-page",
     "type": "new",
     "en": "What's new in each version, written for everyone: open it from Settings, or from the update notice, and scroll back through the previous versions.",
