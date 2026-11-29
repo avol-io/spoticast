@@ -1,5 +1,11 @@
 [
   {
+    "id": "no-page-bounce",
+    "type": "improved",
+    "en": "On iPhone, pulling past the top or the bottom of a page no longer drags the whole app down.",
+    "it": "Su iPhone, se trascini oltre l'inizio o la fine di una pagina, l'app non si sposta più tutta verso il basso."
+  },
+  {
     "id": "selection-bar-floating",
     "type": "improved",
     "en": "When you select several episodes, the actions now float above the player, closer to the list.",
