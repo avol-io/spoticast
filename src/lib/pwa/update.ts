@@ -16,6 +16,18 @@ interface UpdateState {
   lastCheck?: 'upToDate' | 'downloading' | 'error';
   /** Version waiting to be applied, read from the deployed version.json. */
   next?: Pick<BuildInfo, 'version' | 'releaseUrl'>;
+  /** Last version announced with the full-screen dialog (persisted). */
+  prompted?: string;
+}
+
+const PROMPTED_KEY = 'spoticast.update-prompted';
+
+function readPrompted(): string | undefined {
+  try {
+    return localStorage.getItem(PROMPTED_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export const useUpdate = create<UpdateState>()(() => ({
@@ -23,7 +35,31 @@ export const useUpdate = create<UpdateState>()(() => ({
   needRefresh: false,
   dismissed: false,
   checking: false,
+  prompted: readPrompted(),
 }));
+
+/**
+ * The first time a named version is waiting, it is announced with the
+ * full-screen dialog; once closed, the small banner takes over. Without a
+ * version name (version.json not readable yet) only the banner shows.
+ */
+export const selectUpdatePrompt = (s: UpdateState): boolean =>
+  s.needRefresh &&
+  !s.dismissed &&
+  s.next !== undefined &&
+  s.prompted !== s.next.version;
+
+/** The dialog was closed without installing: the banner shows from now on. */
+export function markUpdatePrompted() {
+  const version = useUpdate.getState().next?.version;
+  if (!version) return;
+  useUpdate.setState({ prompted: version });
+  try {
+    localStorage.setItem(PROMPTED_KEY, version);
+  } catch {
+    // Private mode: the dialog may show again at the next launch.
+  }
+}
 
 let registration: ServiceWorkerRegistration | undefined;
 let activate: (() => Promise<void>) | undefined;
@@ -119,6 +155,11 @@ export function dismissUpdate() {
 /** Test helper. */
 export function resetUpdate() {
   registration = undefined;
+  try {
+    localStorage.removeItem(PROMPTED_KEY);
+  } catch {
+    // ignore
+  }
   activate = undefined;
   useUpdate.setState({
     available: false,
@@ -127,5 +168,6 @@ export function resetUpdate() {
     checking: false,
     lastCheck: undefined,
     next: undefined,
+    prompted: undefined,
   });
 }

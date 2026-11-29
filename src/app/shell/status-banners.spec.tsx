@@ -73,6 +73,7 @@ describe('StatusBanners', () => {
       update.useUpdate.setState({
         needRefresh: true,
         next: { version: 'v2.0.0', releaseUrl: 'https://example.com/v2.0.0' },
+        prompted: 'v2.0.0',
       }),
     );
     render(<StatusBanners />, { wrapper: MemoryRouter });
@@ -83,5 +84,20 @@ describe('StatusBanners', () => {
       'href',
       '/whats-new',
     );
+  });
+
+  it('leaves the first announcement of a version to the dialog', async () => {
+    act(() =>
+      update.useUpdate.setState({
+        needRefresh: true,
+        next: { version: 'v2.0.0' },
+      }),
+    );
+    render(<StatusBanners />, { wrapper: MemoryRouter });
+    expect(screen.queryByText(/is available/)).not.toBeInTheDocument();
+    act(() => update.markUpdatePrompted());
+    expect(
+      screen.getByText(/Spoticast v2\.0\.0 is available/),
+    ).toBeInTheDocument();
   });
 });

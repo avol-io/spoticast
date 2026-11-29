@@ -1,5 +1,17 @@
 [
   {
+    "id": "update-dialog",
+    "type": "new",
+    "en": "When a new version is ready, Spoticast shows you what changes on a full screen the first time, with an \"Install now\" button. If you choose \"Later\", the small notice above the player stays as before.",
+    "it": "Quando è pronta una nuova versione, la prima volta Spoticast ti mostra a tutto schermo cosa cambia, con il pulsante \"Installa ora\". Se scegli \"Più tardi\", resta come prima il piccolo avviso sopra il player."
+  },
+  {
+    "id": "notices",
+    "type": "new",
+    "en": "Spoticast can now show you important news, such as a problem with Spotify, in a message that stays until you tap \"Got it\".",
+    "it": "Spoticast ora può mostrarti avvisi importanti, come un problema di Spotify, in un messaggio che resta finché non tocchi \"Ho capito\"."
+  },
+  {
     "id": "header-below-status-bar",
     "type": "fixed",
     "en": "On iPhone, titles and buttons at the top of the screens are no longer blurred under the status bar, also when the tabs of a podcast stay pinned at the top.",

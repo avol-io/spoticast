@@ -8,7 +8,12 @@ import {
 } from '../../features/player/player-store';
 import InstallBanner from '../../features/install/install-banner';
 import { bannerCardClass } from '../ui/banner';
-import { applyUpdate, dismissUpdate, useUpdate } from '../../lib/pwa/update';
+import {
+  applyUpdate,
+  dismissUpdate,
+  selectUpdatePrompt,
+  useUpdate,
+} from '../../lib/pwa/update';
 
 function subscribeOnline(callback: () => void) {
   window.addEventListener('online', callback);
@@ -50,7 +55,10 @@ export function StatusBanners() {
     (s) => s.sdkError === 'player.premiumRequired',
   );
   const playingHere = usePlayer(selectPlayingHere);
-  const showUpdate = useUpdate((s) => s.needRefresh && !s.dismissed);
+  // The first time a version is announced by the full-screen dialog.
+  const showUpdate = useUpdate(
+    (s) => s.needRefresh && !s.dismissed && !selectUpdatePrompt(s),
+  );
   const next = useUpdate((s) => s.next);
   const [dismissed, setDismissed] = useState(readDismissed);
 

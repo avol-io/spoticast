@@ -12,6 +12,9 @@ vi.mock('../../features/player/player-runtime', () => ({
 vi.mock('../../features/player/mini-player', () => ({
   default: () => null,
 }));
+vi.mock('./startup-dialogs', () => ({
+  default: () => null,
+}));
 
 describe('AppShell', () => {
   it('renders the routed page inside both navigations', () => {

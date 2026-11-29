@@ -14,6 +14,7 @@ import Toaster from '../ui/toaster';
 import BottomNav from './bottom-nav';
 import NavigationProgress from './navigation-progress';
 import Sidebar from './sidebar';
+import StartupDialogs from './startup-dialogs';
 import StatusBanners from './status-banners';
 
 // Only needed once opened: keep them out of the initial bundle.
@@ -103,6 +104,7 @@ export function AppShell() {
       {/* Beta and dev only: production builds drop it. */}
       {DIAG_ENABLED && <FeedbackSheet />}
       <AddToPlaylistSheet />
+      <StartupDialogs />
       <PlayerRuntime />
       <SmartPlaylistsRuntime />
       <ScrollRestoration />

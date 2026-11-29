@@ -17,6 +17,7 @@ export type DiagArea =
   | 'api'
   | 'auth'
   | 'ui'
+  | 'notices'
   | 'error';
 
 export type DiagValue = string | number | boolean | null | undefined;

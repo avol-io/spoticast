@@ -2,8 +2,10 @@ import {
   applyUpdate,
   checkForUpdate,
   dismissUpdate,
+  markUpdatePrompted,
   markUpdateReady,
   resetUpdate,
+  selectUpdatePrompt,
   UPDATE_INTERVAL_MS,
   useUpdate,
   watchForUpdates,
@@ -140,5 +142,23 @@ describe('update', () => {
       needRefresh: true,
       next: undefined,
     });
+  });
+
+  it('announces each named version with the dialog only once', () => {
+    useUpdate.setState({ needRefresh: true });
+    // No version name yet: only the banner.
+    expect(selectUpdatePrompt(useUpdate.getState())).toBe(false);
+
+    useUpdate.setState({ next: { version: 'v2.0.0' } });
+    expect(selectUpdatePrompt(useUpdate.getState())).toBe(true);
+
+    markUpdatePrompted();
+    expect(selectUpdatePrompt(useUpdate.getState())).toBe(false);
+    expect(localStorage.getItem('spoticast.update-prompted')).toBe('v2.0.0');
+
+    useUpdate.setState({ next: { version: 'v2.1.0' } });
+    expect(selectUpdatePrompt(useUpdate.getState())).toBe(true);
+    dismissUpdate();
+    expect(selectUpdatePrompt(useUpdate.getState())).toBe(false);
   });
 });

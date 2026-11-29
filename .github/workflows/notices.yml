@@ -1,0 +1,48 @@
+# Publishes the notices the app shows in a dialog until read
+# (notices/notices.json). It checks the file and uploads notices/ to the
+# notices/ folder on the FTP hosting: no build, no release. The beta on GitHub
+# Pages reads the production file (the .htaccess allows it with CORS).
+#
+# Uses the same secrets/variables as deploy.yml (FTP_*), so it runs in the
+# host environment where they are stored.
+name: notices
+
+on:
+  push:
+    branches: [main]
+    paths: [notices/**]
+  workflow_dispatch:
+
+concurrency:
+  group: ftp
+  cancel-in-progress: false
+
+jobs:
+  notices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: host
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            scripts
+            notices
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # Plain Node script without dependencies: no npm ci needed.
+      - name: Check notices
+        run: node scripts/notices.mjs
+
+      - name: Upload notices via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          local-dir: notices/
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}notices/

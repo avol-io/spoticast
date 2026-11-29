@@ -6,6 +6,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { SOURCE as NOTICES } from './scripts/notices.mjs';
 import { buildWhatsNew, SOURCE as WHATS_NEW } from './scripts/whats-new.mjs';
 
 const outDir = './dist/spoticast';
@@ -48,6 +49,10 @@ AddType application/manifest+json .webmanifest
   <FilesMatch "-[A-Za-z0-9_-]{8}\\.(js|css)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
+  # The beta (another origin) reads the production notices.
+  <Files "notices.json">
+    Header always set Access-Control-Allow-Origin "*"
+  </Files>
 </IfModule>
 `;
 }
@@ -148,6 +153,24 @@ function whatsNewFile(info: BuildInfo, base: string): Plugin[] {
       },
     },
   ];
+}
+
+/**
+ * The notices are published by the notices workflow, not with the app: the
+ * dev server serves the repository's file at the same path.
+ */
+function noticesDev(base: string): Plugin {
+  return {
+    name: 'spoticast:notices-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(`${base}notices/notices.json`, (_req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(readFileSync(resolve(import.meta.dirname, NOTICES), 'utf8'));
+      });
+    },
+  };
 }
 
 /**
@@ -286,6 +309,13 @@ export default defineConfig(({ mode }) => {
               options: { cacheName: 'whats-new' },
             },
             {
+              // A function: the beta reads them from another origin.
+              urlPattern: ({ url }) =>
+                url.pathname.endsWith('/notices/notices.json'),
+              handler: 'NetworkFirst',
+              options: { cacheName: 'notices' },
+            },
+            {
               urlPattern: /\/charts\/[a-z]{2}\.json$/,
               handler: 'StaleWhileRevalidate',
               options: { cacheName: 'charts' },
@@ -296,6 +326,7 @@ export default defineConfig(({ mode }) => {
       apacheConfig(base),
       versionFile(build),
       whatsNewFile(build, base),
+      noticesDev(base),
     ],
     build: {
       outDir,

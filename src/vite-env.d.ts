@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_DIAG_WINDOW_SECONDS?: string;
   /** Longest feedback email body, in characters. */
   readonly VITE_DIAG_MAX_CHARS?: string;
+  /** Where to read the notices (default: next to the app, the production one for the beta). */
+  readonly VITE_NOTICES_URL?: string;
 }
 
 interface ImportMeta {

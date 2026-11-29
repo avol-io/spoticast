@@ -6,8 +6,9 @@
 # redeploy it.
 #
 # Production uploads only the files that changed since the last deploy (the
-# action keeps a sync-state file on the server). The charts/ folder is managed
-# by the charts workflow and is never touched here. The beta downloads a
+# action keeps a sync-state file on the server). The charts/ and notices/
+# folders are managed by the charts and notices workflows and are never
+# touched here. The beta downloads a
 # snapshot of the charts at deploy time.
 #
 # Repository settings → Secrets and variables → Actions:
@@ -155,3 +156,4 @@ jobs:
             **/.git*
             **/.git*/**
             charts/**
+            notices/**

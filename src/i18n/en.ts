@@ -66,6 +66,13 @@ export const en = {
     readyVersion: 'Version {{version}} is ready.',
     whatsNew: "What's new",
     stopsPlayback: 'Playback in this browser will stop.',
+    dialogTitle: 'Spoticast {{version}} is ready',
+    dialogIntro: 'Here is what changes. Installing restarts the app.',
+    installNow: 'Install now',
+    later: 'Later',
+  },
+  notices: {
+    gotIt: 'Got it',
   },
   whatsNew: {
     title: "What's new",

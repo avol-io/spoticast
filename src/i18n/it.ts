@@ -68,6 +68,13 @@ export const it: Dictionary = {
     readyVersion: 'La versione {{version}} è pronta.',
     whatsNew: 'Novità',
     stopsPlayback: 'La riproduzione in questo browser si fermerà.',
+    dialogTitle: 'Spoticast {{version}} è pronta',
+    dialogIntro: "Ecco cosa cambia. L'installazione riavvia l'app.",
+    installNow: 'Installa ora',
+    later: 'Più tardi',
+  },
+  notices: {
+    gotIt: 'Ho capito',
   },
   whatsNew: {
     title: 'Novità',
