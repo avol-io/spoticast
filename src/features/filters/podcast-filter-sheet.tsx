@@ -1,36 +1,56 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Sheet from '../../app/ui/sheet';
-import {
-  emptyCriteria,
-  isEmptyCriteria,
-  type FilterCriteria,
-} from '../../lib/filters/engine';
+import Switch from '../../app/ui/switch';
+import { emptyCriteria, isEmptyCriteria } from '../../lib/filters/engine';
 import { useFilters } from '../../lib/storage/filters';
 import { toast } from '../../lib/storage/toasts';
 import FilterEditor from './filter-editor';
+import {
+  commitPodcastFilter,
+  savePodcastFilter,
+  setPodcastCriteria,
+  unsavePodcastFilter,
+  usePodcastFilter,
+} from './podcast-filter';
 
 export interface PodcastFilterSheetProps {
   showId: string;
+  /** Names the playlist when the filter is saved on Spotify. */
+  showName?: string;
   open: boolean;
   onClose: () => void;
 }
 
-/** Edits the filter of one podcast (applied live) and manages presets. */
+/**
+ * Edits the filter of one podcast (applied live), saves it as a Spotify
+ * playlist (written when the sheet closes) and manages presets.
+ */
 export function PodcastFilterSheet({
   showId,
+  showName = '',
   open,
   onClose,
 }: PodcastFilterSheetProps) {
   const { t } = useTranslation();
-  const { podcast, presets, setPodcastFilter, savePreset, deletePreset } =
-    useFilters();
-  const criteria = podcast[showId] ?? emptyCriteria;
+  const { presets, savePreset, deletePreset } = useFilters();
+  const { saved, criteria } = usePodcastFilter(showId);
   const [presetName, setPresetName] = useState('');
+  // The saved filter as the sheet opened: edits are written on close.
+  const savedAtOpen = useRef<number | null>(null);
+  useEffect(() => {
+    if (open) savedAtOpen.current = saved?.updatedAt ?? null;
+    // Only when it opens: edits move updatedAt while it's open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
-  const apply = (next: FilterCriteria) =>
-    setPodcastFilter(showId, isEmptyCriteria(next) ? null : next);
+  const apply = setPodcastCriteria.bind(null, showId);
+  // Stable: Sheet moves the focus back to the panel when it changes.
+  const close = useCallback(() => {
+    commitPodcastFilter(showId, savedAtOpen.current);
+    onClose();
+  }, [showId, onClose]);
   const save = () => {
     const name = presetName.trim();
     if (!name) return;
@@ -40,7 +60,7 @@ export function PodcastFilterSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} label={t('filters.filter')}>
+    <Sheet open={open} onClose={close} label={t('filters.filter')}>
       <div className="flex items-center justify-between pb-4">
         <h2 className="text-lg font-bold">{t('filters.filter')}</h2>
         <div className="flex gap-1">
@@ -54,7 +74,7 @@ export function PodcastFilterSheet({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="rounded-full bg-fg px-4 py-1.5 text-sm font-semibold text-bg"
           >
             {t('filters.apply')}
@@ -97,6 +117,25 @@ export function PodcastFilterSheet({
       </section>
 
       <FilterEditor value={criteria} onChange={apply} />
+
+      {(saved || !isEmptyCriteria(criteria)) && (
+        <div className="mt-6 border-t border-border pt-4">
+          <Switch
+            label={t('filters.saveToSpotify')}
+            description={t('filters.saveToSpotifyHint', {
+              name: saved?.name || showName,
+            })}
+            checked={!!saved}
+            onChange={(on) => {
+              // Saving writes the playlist already: nothing left for close.
+              if (on)
+                savedAtOpen.current =
+                  savePodcastFilter(showId, showName)?.updatedAt ?? null;
+              else unsavePodcastFilter(showId);
+            }}
+          />
+        </div>
+      )}
 
       <form
         className="mt-6 flex gap-2 border-t border-border pt-4"

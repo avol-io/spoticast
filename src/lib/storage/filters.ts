@@ -14,9 +14,26 @@ export interface FilterPreset {
   criteria: FilterCriteria;
 }
 
-/** Smart playlist: a filter across podcasts. */
+/**
+ * Where the last rebuild of a saved podcast filter found its first match,
+ * oldest first: the next one starts there (local to the device).
+ */
+export interface PodcastScan {
+  /** Index from the oldest episode where the scan starts. */
+  from: number;
+  /** The config it was found with: an edit scans from the start again. */
+  updatedAt: number;
+  /** Local day (YYYY-MM-DD): the first rebuild of a day scans everything. */
+  day: string;
+}
+
+/**
+ * Smart playlist: a filter across podcasts. A saved podcast filter is one
+ * too (`kind: 'podcast'`, a single show): it shows in its podcast only.
+ */
 export interface SmartList {
   id: string;
+  kind?: 'podcast';
   name: string;
   criteria: FilterCriteria;
   /** null = every followed podcast. */
@@ -31,6 +48,7 @@ export interface SmartList {
   playlistDescription: string | null;
   /** Last edit of the config, compared with the synced copy (ms). */
   updatedAt: number;
+  scan?: PodcastScan;
 }
 
 interface FiltersState {
@@ -46,6 +64,7 @@ interface FiltersState {
   /** Saves a list as synced from Spotify, keeping its `updatedAt`. */
   applyRemoteSmartList: (list: SmartList) => void;
   deleteSmartList: (id: string) => void;
+  setPodcastScan: (listId: string, scan: PodcastScan) => void;
   setSmartPlaylist: (
     listId: string,
     playlistId: string | null,
@@ -125,6 +144,12 @@ export const useFilters = create<FiltersState>()(
         set((s) => ({ smartLists: upsert(s.smartLists, list) })),
       deleteSmartList: (id) =>
         set((s) => ({ smartLists: s.smartLists.filter((l) => l.id !== id) })),
+      setPodcastScan: (listId, scan) =>
+        set((s) => ({
+          smartLists: s.smartLists.map((l) =>
+            l.id === listId ? { ...l, scan } : l,
+          ),
+        })),
       setSmartPlaylist: (
         listId,
         playlistId,
@@ -165,6 +190,13 @@ export const useFilters = create<FiltersState>()(
 export function newSmartListId() {
   return newId();
 }
+
+/** The saved filter of a podcast, if any. */
+export const savedPodcastFilter = (
+  lists: SmartList[],
+  showId: string,
+): SmartList | undefined =>
+  lists.find((l) => l.kind === 'podcast' && l.showIds?.[0] === showId);
 
 useAuth.subscribe((state, prev) => {
   // Playlist ids belong to the previous account.

@@ -50,6 +50,9 @@ export const en = {
     installed: 'Spoticast is installed',
     account: 'Account',
     logout: 'Log out',
+    playlistName: 'Spoticast · Settings',
+    syncHint:
+      'Theme, language, skip times, charts country and the order of your library are shared with your other devices through the private playlist “Spoticast · Settings”.',
   },
   update: {
     available: 'A new version of Spoticast is available.',
@@ -370,6 +373,11 @@ export const en = {
     summaryDays_other: 'last {{count}} days',
     summaryText: '“{{text}}”',
     summaryVideo: 'video',
+    saveToSpotify: 'Save as playlist on Spotify',
+    saveToSpotifyHint:
+      'Keeps the filter on all your devices and up to 50 matching episodes in the playlist “Spoticast - {{name}}”, updated when you open Spoticast.',
+    savedRemovedElsewhere:
+      'The saved filter of “{{name}}” was removed on another device',
   },
   playlists: {
     mine: 'Your playlists',

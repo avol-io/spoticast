@@ -1,5 +1,17 @@
 [
   {
+    "id": "podcast-filter-playlist",
+    "type": "new",
+    "en": "In a podcast's filter you can now turn on \"Save as playlist on Spotify\": the filter follows you on all your devices, and the playlist \"Spoticast - <podcast>\" keeps up to 50 matching episodes, in the podcast's order.",
+    "it": "Nel filtro di un podcast ora puoi attivare \"Salva come playlist su Spotify\": il filtro ti segue su tutti i dispositivi e la playlist \"Spoticast - <podcast>\" contiene fino a 50 episodi che lo soddisfano, nell'ordine del podcast."
+  },
+  {
+    "id": "settings-sync",
+    "type": "new",
+    "en": "Theme, language, skip times, charts country and the order of your library now follow you on all your devices. They are saved in a private playlist called \"Spoticast · Settings\": please don't edit it.",
+    "it": "Tema, lingua, tempi di salto, paese delle classifiche e ordine della libreria ora ti seguono su tutti i dispositivi. Sono salvati in una playlist privata chiamata \"Spoticast · Impostazioni\": non modificarla."
+  },
+  {
     "id": "update-dialog",
     "type": "new",
     "en": "When a new version is ready, Spoticast shows you what changes on a full screen the first time, with an \"Install now\" button. If you choose \"Later\", the small notice above the player stays as before.",

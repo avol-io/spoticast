@@ -134,7 +134,9 @@ const newButtonClass =
 export function FiltersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const smartLists = useFilters((s) => s.smartLists);
+  const allLists = useFilters((s) => s.smartLists);
+  // Saved podcast filters show in their podcast only.
+  const smartLists = allLists.filter((l) => l.kind !== 'podcast');
   const manual = useManualPlaylists();
   const playlists = manual.data ?? [];
   const [editing, setEditing] = useState<SmartList | null>(null);

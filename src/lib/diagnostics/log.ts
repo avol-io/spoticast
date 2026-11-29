@@ -14,6 +14,7 @@ export type DiagArea =
   | 'cmd'
   | 'queue'
   | 'archive'
+  | 'settings'
   | 'api'
   | 'auth'
   | 'ui'

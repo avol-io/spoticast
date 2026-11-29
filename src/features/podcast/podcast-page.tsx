@@ -15,14 +15,14 @@ import { useDominantColor } from '../../lib/color/dominant';
 import { useIsArchived } from '../archive/use-archive';
 import FilterSummary from '../filters/filter-summary';
 import PodcastFilterSheet from '../filters/podcast-filter-sheet';
+import {
+  clearPodcastFilter,
+  followPodcastSort,
+  usePodcastFilter,
+} from '../filters/podcast-filter';
 import IconButton from '../../app/ui/icon-button';
 import Menu from '../../app/ui/menu';
-import {
-  emptyCriteria,
-  isEmptyCriteria,
-  matchesCriteria,
-} from '../../lib/filters/engine';
-import { useFilters } from '../../lib/storage/filters';
+import { isEmptyCriteria, matchesCriteria } from '../../lib/filters/engine';
 import { useLibraryPrefs } from '../../lib/storage/library-prefs';
 import EpisodeActions from '../player/episode-actions';
 import { flattenEpisodes, useShow, useShowEpisodes } from '../library/queries';
@@ -91,8 +91,7 @@ export function PodcastPage() {
   const accent = useDominantColor(pickImage(show.data?.images, 300));
   useDocumentTitle(show.data?.name);
 
-  const criteria = useFilters((s) => s.podcast[showId]) ?? emptyCriteria;
-  const setPodcastFilter = useFilters((s) => s.setPodcastFilter);
+  const { criteria } = usePodcastFilter(showId);
   const filtered = !isEmptyCriteria(criteria);
   const [filterOpen, setFilterOpen] = useState(false);
   // The criteria when the sheet opened: a change shows the filtered tab.
@@ -228,7 +227,10 @@ export function PodcastPage() {
                       : 'podcast.sortOldest',
                   ),
                   checked: sort === value,
-                  onSelect: () => setEpisodeSort(showId, value),
+                  onSelect: () => {
+                    setEpisodeSort(showId, value);
+                    followPodcastSort(showId);
+                  },
                 }))}
               />
               <IconButton
@@ -246,12 +248,13 @@ export function PodcastPage() {
             {tab === 'filtered' && (
               <FilterSummary
                 criteria={criteria}
-                onClear={() => setPodcastFilter(showId, null)}
+                onClear={() => clearPodcastFilter(showId)}
               />
             )}
           </div>
           <PodcastFilterSheet
             showId={showId}
+            showName={show.data?.name}
             open={filterOpen}
             onClose={() => {
               setFilterOpen(false);

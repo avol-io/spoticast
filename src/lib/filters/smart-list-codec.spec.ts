@@ -32,6 +32,7 @@ describe('smart list codec', () => {
     expect(decodeDescription(description)).toEqual({
       kind: 'valid',
       updatedAt: list.updatedAt,
+      podcast: false,
       config: {
         criteria: list.criteria,
         showIds: ['00001', '00002'],
@@ -109,6 +110,7 @@ describe('smart list codec', () => {
     expect(decodeDescription(description)).toEqual({
       kind: 'local',
       updatedAt: list.updatedAt,
+      podcast: false,
     });
   });
 

@@ -347,6 +347,9 @@ export function SettingsPage() {
           )}
 
           <Section title={t('settings.account')}>
+            <p className="px-4 py-3 text-sm text-fg-muted">
+              {t('settings.syncHint')}
+            </p>
             <button
               type="button"
               onClick={() => {

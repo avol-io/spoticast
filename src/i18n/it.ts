@@ -52,6 +52,9 @@ export const it: Dictionary = {
     installed: 'Spoticast è installata',
     account: 'Account',
     logout: 'Esci',
+    playlistName: 'Spoticast · Impostazioni',
+    syncHint:
+      'Tema, lingua, tempi di salto, paese delle classifiche e ordine della libreria sono condivisi con gli altri dispositivi tramite la playlist privata “Spoticast · Impostazioni”.',
   },
   update: {
     available: 'È disponibile una nuova versione di Spoticast.',
@@ -379,6 +382,11 @@ export const it: Dictionary = {
     summaryDays_other: 'ultimi {{count}} giorni',
     summaryText: '“{{text}}”',
     summaryVideo: 'video',
+    saveToSpotify: 'Salva come playlist su Spotify',
+    saveToSpotifyHint:
+      'Tiene il filtro su tutti i tuoi dispositivi e fino a 50 episodi che lo soddisfano nella playlist “Spoticast - {{name}}”, aggiornata quando apri Spoticast.',
+    savedRemovedElsewhere:
+      'Il filtro salvato di “{{name}}” è stato rimosso su un altro dispositivo',
   },
   playlists: {
     mine: 'Le tue playlist',

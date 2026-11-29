@@ -8,7 +8,9 @@ import {
   getMe,
   getMyPlaylists,
   getSavedShows,
+  getShow,
   getShowEpisodes,
+  PAGE_SIZE,
   libraryContains,
   removeFromLibrary,
   replacePlaylistItems,
@@ -34,6 +36,7 @@ import {
   useFilters,
   type SmartList,
 } from '../../lib/storage/filters';
+import { useLibraryPrefs } from '../../lib/storage/library-prefs';
 import { toast } from '../../lib/storage/toasts';
 import { isArchivedIn, useArchiveStore } from '../archive/archive-store';
 import { useIsArchived } from '../archive/use-archive';
@@ -114,7 +117,87 @@ const savedShows = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Episodes a saved podcast filter puts in its playlist, at most. */
+export const PODCAST_FILTER_SIZE = 50;
+/** Pages of episodes read per rebuild, at most. */
+export const PODCAST_SCAN_PAGES = 10;
+
+const localDay = (date = new Date()) =>
+  `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+
+/**
+ * Episodes of a saved podcast filter, in the podcast's order: pages are read
+ * fresh (the listening status matters) until 50 match, the podcast ends or
+ * 10 pages were read. Oldest first, the scan starts a page before where it
+ * found the first match last time (from the start once a day or after an
+ * edit), since what's been listened to piles up at the start.
+ */
+async function computePodcastFilter(list: SmartList): Promise<Episode[]> {
+  const showId = list.showIds?.[0];
+  if (!showId) return [];
+  const show = await fetchShared({
+    queryKey: libraryKeys.show(showId),
+    queryFn: ({ signal }) => getShow(showId, signal),
+    staleTime: 60 * 60_000,
+  });
+  const archive = useArchiveStore.getState();
+  const isArchived = (ep: SimplifiedEpisode) => isArchivedIn(ep, archive);
+  const now = new Date();
+  const found = new Map<string, Episode>();
+  /** Adds the matching episodes; true when there was one. */
+  const take = (items: (SimplifiedEpisode | null)[]) => {
+    let matched = false;
+    for (const episode of items) {
+      if (!episode || found.size >= PODCAST_FILTER_SIZE) continue;
+      if (!matchesCriteria(episode, list.criteria, { show, now, isArchived }))
+        continue;
+      found.set(episode.id, { ...episode, show } as Episode);
+      matched = true;
+    }
+    return matched;
+  };
+  const full = () => found.size >= PODCAST_FILTER_SIZE;
+
+  if (useLibraryPrefs.getState().episodeSort[showId] !== 'oldest') {
+    for (let page = 0, offset = 0; page < PODCAST_SCAN_PAGES; page++) {
+      const { items, total } = await getShowEpisodes(showId, offset);
+      take(items);
+      offset += PAGE_SIZE;
+      if (full() || offset >= total) break;
+    }
+    return [...found.values()];
+  }
+
+  const total = (await getShowEpisodes(showId, 0, undefined, 1)).total;
+  const { scan } = list;
+  const day = localDay(now);
+  const resume = scan?.updatedAt === list.updatedAt && scan.day === day;
+  const start = resume ? Math.min(scan.from, total) : 0;
+  let firstMatch: number | null = null;
+  let index = start;
+  for (let page = 0; page < PODCAST_SCAN_PAGES && index < total; page++) {
+    // Index from the oldest: the API counts from the newest.
+    const end = Math.min(total, index + PAGE_SIZE);
+    const { items } = await getShowEpisodes(
+      showId,
+      total - end,
+      undefined,
+      end - index,
+    );
+    if (take([...items].reverse()) && firstMatch === null) firstMatch = index;
+    index = end;
+    if (full()) break;
+  }
+  // Nothing found: go on from where this scan stopped next time.
+  const from = Math.max(0, (firstMatch ?? index) - PAGE_SIZE);
+  useFilters
+    .getState()
+    .setPodcastScan(list.id, { from, updatedAt: list.updatedAt, day });
+  return [...found.values()];
+}
+
 async function computeEpisodes(list: SmartList): Promise<Episode[]> {
+  if (list.kind === 'podcast') return computePodcastFilter(list);
   const shows = selectShows(await savedShows(), list.showIds);
   const pages = await Promise.all(
     shows.map((show) =>
@@ -144,6 +227,20 @@ export const listName = (name: string, fallback: string) =>
     : name
   ).trim() || fallback;
 
+/** Whether a playlist found by name or marker belongs to the list. */
+function isPlaylistOf(list: SmartList, playlist: SimplifiedPlaylist): boolean {
+  const decoded = decodeDescription(playlist.description);
+  if (list.kind === 'podcast')
+    return (
+      decoded.kind === 'valid' &&
+      decoded.podcast &&
+      decoded.config.showIds?.[0] === list.showIds?.[0]
+    );
+  const isFilter =
+    (decoded.kind === 'valid' || decoded.kind === 'local') && decoded.podcast;
+  return playlist.name === playlistName(list) && !isFilter;
+}
+
 /**
  * Finds, creates or re-follows the list's playlist and keeps its name and
  * synced description up to date.
@@ -162,7 +259,7 @@ async function ensureSmartPlaylist(list: SmartList): Promise<string> {
   } else {
     const me = await currentUserId();
     const existing = (await getMyPlaylists()).find(
-      (p) => p.name === name && p.owner.id === me,
+      (p) => p.owner.id === me && isPlaylistOf(list, p),
     );
     id = existing?.id ?? (await createPlaylist(name, description)).id;
     current = existing ?? { name, description };
@@ -203,9 +300,11 @@ function mergeRemote(
   remote: SimplifiedPlaylist,
   shows: SimplifiedShow[],
 ): SmartList {
+  const resolve = (ids: string[] | null) =>
+    local.kind === 'podcast' ? ids : resolveShowIds(ids, shows);
   const linked = {
     ...local,
-    showIds: resolveShowIds(local.showIds, shows),
+    showIds: resolve(local.showIds),
     playlistId: remote.id,
     playlistName: remote.name,
     playlistDescription: remote.description,
@@ -220,7 +319,7 @@ function mergeRemote(
   return {
     ...linked,
     ...decoded.config,
-    showIds: resolveShowIds(decoded.config.showIds, shows),
+    showIds: resolve(decoded.config.showIds),
     name,
     updatedAt: decoded.updatedAt,
   };
@@ -253,7 +352,11 @@ export async function reconcileSmartLists(): Promise<void> {
   missing.forEach((list, i) => {
     if (followed[i]) return;
     store.deleteSmartList(list.id);
-    toast(i18n.t('smart.removedElsewhere', { name: list.name }));
+    toast(
+      list.kind === 'podcast'
+        ? i18n.t('filters.savedRemovedElsewhere', { name: list.name })
+        : i18n.t('smart.removedElsewhere', { name: list.name }),
+    );
   });
 
   const linked = new Set<string>();
@@ -263,7 +366,7 @@ export async function reconcileSmartLists(): Promise<void> {
       : // Ids were reset by a logout: find the list's playlist again.
         mine.find(
           (p) =>
-            p.name === playlistName(list) &&
+            isPlaylistOf(list, p) &&
             decodeDescription(p.description).kind !== 'none' &&
             !synced.some((l) => l.playlistId === p.id),
         );
@@ -276,11 +379,26 @@ export async function reconcileSmartLists(): Promise<void> {
     if (linked.has(remote.id)) continue;
     const decoded = decodeDescription(remote.description);
     if (decoded.kind !== 'valid') continue;
+    // One saved filter per podcast: a duplicate playlist is left alone.
+    if (
+      decoded.podcast &&
+      useFilters
+        .getState()
+        .smartLists.some(
+          (l) =>
+            l.kind === 'podcast' &&
+            l.showIds?.[0] === decoded.config.showIds?.[0],
+        )
+    )
+      continue;
     store.applyRemoteSmartList({
       id: newSmartListId(),
+      ...(decoded.podcast && { kind: 'podcast' as const }),
       name: listName(remote.name, remote.name),
       ...decoded.config,
-      showIds: resolveShowIds(decoded.config.showIds, shows),
+      showIds: decoded.podcast
+        ? decoded.config.showIds
+        : resolveShowIds(decoded.config.showIds, shows),
       spotifyPlaylist: true,
       playlistId: remote.id,
       playlistName: remote.name,

@@ -31,7 +31,9 @@ export function SmartListPage() {
   const { filterId } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const list = useFilters((s) => s.smartLists.find((l) => l.id === filterId));
+  const list = useFilters((s) =>
+    s.smartLists.find((l) => l.id === filterId && l.kind !== 'podcast'),
+  );
   const deleteSmartList = useFilters((s) => s.deleteSmartList);
   const { episodes, loading } = useSmartListEpisodes(list);
   const [editing, setEditing] = useState<SmartList | null>(null);

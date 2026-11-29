@@ -6,6 +6,7 @@ import AddToPlaylistSheet from '../../features/filters/add-to-playlist-sheet';
 import SmartPlaylistsRuntime from '../../features/filters/smart-playlists-runtime';
 import MiniPlayer from '../../features/player/mini-player';
 import PlayerRuntime from '../../features/player/player-runtime';
+import SettingsSyncRuntime from '../../features/settings/settings-sync-runtime';
 import { usePlayer } from '../../features/player/player-store';
 import SelectionBar from '../../features/selection/selection-bar';
 import { DIAG_ENABLED } from '../../lib/diagnostics/config';
@@ -107,6 +108,7 @@ export function AppShell() {
       <StartupDialogs />
       <PlayerRuntime />
       <SmartPlaylistsRuntime />
+      <SettingsSyncRuntime />
       <ScrollRestoration />
     </div>
   );

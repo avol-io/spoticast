@@ -9,26 +9,36 @@ import {
 /**
  * Smart lists synced across devices travel in the description of their
  * Spotify playlist: a readable prefix, then `sc1:` and a base64url payload
- * (or `sc1:local.<updatedAt>` when the config is too long to fit).
+ * (or `sc1:local.<updatedAt>` when the config is too long to fit). Saved
+ * podcast filters use `scf1:` with the full show id, so versions that only
+ * know smart lists leave them alone.
  */
 export const DESCRIPTION_PREFIX = 'Spoticast smart playlist · ';
+export const PODCAST_FILTER_PREFIX = 'Spoticast podcast filter · ';
 /** Spotify's limit for playlist descriptions. */
 export const MAX_DESCRIPTION = 300;
 const MARKER = 'sc1:';
+const PODCAST_MARKER = 'scf1:';
 const LOCAL = 'local.';
 /** Show ids are 22 base62 chars; 5 are plenty among the shows one follows. */
 const SHOW_PREFIX = 5;
 const VERSION = 1;
 
 export type SyncedConfig = Pick<SmartList, 'criteria' | 'showIds' | 'sort'>;
-type Encodable = SyncedConfig & Pick<SmartList, 'updatedAt'>;
+type Encodable = SyncedConfig & Pick<SmartList, 'updatedAt' | 'kind'>;
 
 export type DecodedDescription =
   | { kind: 'none' }
   | { kind: 'invalid' }
   /** Config too long for Spotify: it lives only on the device that wrote it. */
-  | { kind: 'local'; updatedAt: number }
-  | { kind: 'valid'; updatedAt: number; config: SyncedConfig };
+  | { kind: 'local'; updatedAt: number; podcast: boolean }
+  | {
+      kind: 'valid';
+      updatedAt: number;
+      config: SyncedConfig;
+      /** A saved podcast filter, not a smart list. */
+      podcast: boolean;
+    };
 
 const sortCodes: Record<EpisodeSort, string> = {
   newest: 'n',
@@ -44,7 +54,7 @@ const reverse = <T extends string>(codes: Record<T, string>) =>
 const sortByCode = reverse(sortCodes);
 
 // Spotify HTML-escapes descriptions on read; these chars never get escaped.
-const TOKEN = /sc1:([A-Za-z0-9_.-]+)/;
+const TOKEN = /(scf1|sc1):([A-Za-z0-9_.-]+)/;
 const SHOW_ID = /^[A-Za-z0-9]+$/;
 
 function toBase64Url(text: string): string {
@@ -65,6 +75,11 @@ function fromBase64Url(value: string): string {
 
 const showPrefixes = (showIds: string[] | null) =>
   showIds && showIds.map((id) => id.slice(0, SHOW_PREFIX)).join('');
+
+const head = (list: Pick<SmartList, 'kind'>) =>
+  list.kind === 'podcast'
+    ? PODCAST_FILTER_PREFIX + PODCAST_MARKER
+    : DESCRIPTION_PREFIX + MARKER;
 
 /**
  * Statuses travel as the v1 status code plus the "include archived" flag, so
@@ -104,9 +119,12 @@ export function encodeSmartList(list: Encodable): string | null {
     c.videoOnly ? 1 : 0,
     archived,
     sortCodes[list.sort],
-    showPrefixes(list.showIds),
+    // A filtered podcast may not be followed: keep its whole id.
+    list.kind === 'podcast'
+      ? (list.showIds?.[0] ?? '')
+      : showPrefixes(list.showIds),
   ];
-  const description = `${DESCRIPTION_PREFIX}${MARKER}${toBase64Url(JSON.stringify(payload))}`;
+  const description = `${head(list)}${toBase64Url(JSON.stringify(payload))}`;
   return description.length <= MAX_DESCRIPTION ? description : null;
 }
 
@@ -114,7 +132,7 @@ export function encodeSmartList(list: Encodable): string | null {
 export function describeSmartList(list: Encodable): string {
   return (
     encodeSmartList(list) ??
-    `${DESCRIPTION_PREFIX}${MARKER}${LOCAL}${list.updatedAt.toString(36)}`
+    `${head(list)}${LOCAL}${list.updatedAt.toString(36)}`
   );
 }
 
@@ -136,7 +154,7 @@ function parseShows(value: unknown): string[] | null | undefined {
   return value.match(new RegExp(`.{${SHOW_PREFIX}}`, 'g')) ?? [];
 }
 
-function parsePayload(token: string): DecodedDescription {
+function parsePayload(token: string, podcast: boolean): DecodedDescription {
   let data: unknown;
   try {
     data = JSON.parse(fromBase64Url(token));
@@ -150,7 +168,11 @@ function parsePayload(token: string): DecodedDescription {
   const statuses =
     typeof st === 'string' && isFlag(a) ? decodeStatuses(st, a) : null;
   const sort = typeof o === 'string' ? sortByCode[o] : undefined;
-  const showIds = parseShows(s);
+  const showIds = podcast
+    ? typeof s === 'string' && SHOW_ID.test(s)
+      ? [s]
+      : undefined
+    : parseShows(s);
   if (
     updatedAt === null ||
     !isCount(mn) ||
@@ -175,21 +197,24 @@ function parsePayload(token: string): DecodedDescription {
     kind: 'valid',
     updatedAt,
     config: { criteria, showIds, sort },
+    podcast,
   };
 }
 
 export function decodeDescription(
   description: string | null | undefined,
 ): DecodedDescription {
-  const token = description?.match(TOKEN)?.[1];
-  if (!token) return { kind: 'none' };
+  const match = description?.match(TOKEN);
+  if (!match) return { kind: 'none' };
+  const [, marker, token] = match;
+  const podcast = marker === 'scf1';
   if (token.startsWith(LOCAL)) {
     const updatedAt = parseTime(token.slice(LOCAL.length));
     return updatedAt === null
       ? { kind: 'invalid' }
-      : { kind: 'local', updatedAt };
+      : { kind: 'local', updatedAt, podcast };
   }
-  return parsePayload(token);
+  return parsePayload(token, podcast);
 }
 
 /**
@@ -201,8 +226,8 @@ export function shouldWriteDescription(
   list: Encodable,
   remote: string | null | undefined,
 ): boolean {
-  const desired = describeSmartList(list).match(TOKEN)?.[1];
-  if (desired === remote?.match(TOKEN)?.[1]) return false;
+  const desired = describeSmartList(list).match(TOKEN)?.[0];
+  if (desired === remote?.match(TOKEN)?.[0]) return false;
   const decoded = decodeDescription(remote);
   return !(decoded.kind === 'local' && decoded.updatedAt >= list.updatedAt);
 }
