@@ -75,6 +75,9 @@
   /* On the root: Safari takes the page bounce from html, not body. */
   html {
     overscroll-behavior-y: none;
+    --safe-edge: calc(
+      env(safe-area-inset-top) + min(env(safe-area-inset-top), 0.75rem)
+    );
   }
 
   body {
@@ -117,6 +120,16 @@
 
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
+}
+
+/* Below the status bar plus up to 12px: iOS blurs a band under it. Without a
+   status bar (desktop, browser tab) both are 0. */
+@utility pt-safe-edge {
+  padding-top: var(--safe-edge);
+}
+
+@utility top-safe-edge {
+  top: var(--safe-edge);
 }
 
 /* View Transitions: keep the default cross-fade short and snappy. Shared

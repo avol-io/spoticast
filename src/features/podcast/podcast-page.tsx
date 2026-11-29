@@ -53,6 +53,29 @@ function useAutoLoad(enabled: boolean, load: () => void) {
   return ref;
 }
 
+/**
+ * True while the element placed right after the returned sentinel is stuck
+ * at its sticky `top`.
+ */
+function useStuck() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    const sticky = node?.nextElementSibling;
+    if (!node || !sticky || typeof IntersectionObserver === 'undefined') return;
+    const top = parseFloat(getComputedStyle(sticky).top) || 0;
+    const observer = new IntersectionObserver(
+      ([entry]) =>
+        setStuck(!entry.isIntersecting && entry.boundingClientRect.top < top),
+      { rootMargin: `${-top}px 0px 0px 0px` },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, stuck] as const;
+}
+
 export function PodcastPage() {
   const errorText = useErrorText();
   const { showId = '' } = useParams();
@@ -64,6 +87,7 @@ export function PodcastPage() {
   const setEpisodeSort = useLibraryPrefs((s) => s.setEpisodeSort);
   const episodesQuery = useShowEpisodes(showId, sort);
   const isArchived = useIsArchived();
+  const [stuckRef, stuck] = useStuck();
   const accent = useDominantColor(pickImage(show.data?.images, 300));
   useDocumentTitle(show.data?.name);
 
@@ -134,7 +158,7 @@ export function PodcastPage() {
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-gradient-to-b from-accent/45 via-accent/10 to-transparent transition-colors duration-700"
       />
-      <div className="pt-safe relative mx-auto max-w-6xl px-4 pt-3 pb-8 lg:grid lg:grid-cols-[300px_1fr] lg:gap-10 lg:px-8 lg:pt-8">
+      <div className="relative mx-auto max-w-6xl px-4 pt-[calc(var(--safe-edge)+0.75rem)] pb-8 lg:grid lg:grid-cols-[300px_1fr] lg:gap-10 lg:px-8 lg:pt-8">
         <aside className="lg:sticky lg:top-8 lg:self-start">
           {show.data ? (
             <PodcastHero show={show.data} />
@@ -149,7 +173,13 @@ export function PodcastPage() {
         </aside>
 
         <section className="mt-6 lg:mt-0">
-          <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-bg/80 px-4 py-2 backdrop-blur-md lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+          <div ref={stuckRef} aria-hidden className="h-px" />
+          {/* Stops below the status bar; once stuck, a solid band above it covers
+              the status bar like the page headers do. */}
+          <div
+            data-stuck={stuck || undefined}
+            className="top-safe-edge sticky z-10 -mx-4 flex flex-col gap-2 bg-bg/80 px-4 py-2 backdrop-blur-md data-stuck:before:absolute data-stuck:before:inset-x-0 data-stuck:before:bottom-full data-stuck:before:h-[var(--safe-edge)] data-stuck:before:bg-bg lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none lg:before:hidden"
+          >
             <div className="flex items-center gap-1">
               {/* Scrolls sideways when the three tabs don't fit. */}
               <div
