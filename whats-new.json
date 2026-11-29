@@ -1,5 +1,11 @@
 [
   {
+    "id": "selection-bar-floating",
+    "type": "improved",
+    "en": "When you select several episodes, the actions now float above the player, closer to the list.",
+    "it": "Quando selezioni più episodi, le azioni ora compaiono sopra il player, più vicine alla lista."
+  },
+  {
     "id": "podcast-oldest-first",
     "type": "new",
     "en": "In a podcast's page you can list the episodes from the oldest: tap Order and choose “Oldest first”. Each podcast remembers its order.",

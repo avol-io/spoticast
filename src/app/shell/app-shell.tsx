@@ -81,9 +81,11 @@ export function AppShell() {
       <div className="fixed inset-x-0 bottom-0 z-30 lg:left-60">
         <div ref={stackRef}>
           <StatusBanners />
+          {selecting && <SelectionBar />}
           <MiniPlayer />
           {selecting ? (
-            <SelectionBar />
+            // Without the nav, keep the player clear of the home indicator.
+            <div className="pb-safe lg:hidden" />
           ) : (
             <div className="lg:hidden">
               <BottomNav />

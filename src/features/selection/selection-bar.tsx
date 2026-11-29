@@ -67,7 +67,7 @@ export function SelectionBar() {
     <div
       role="toolbar"
       aria-label={t('selection.actions')}
-      className="pb-safe border-t border-border bg-surface/80 px-2 pt-1 backdrop-blur-md lg:mx-auto lg:max-w-6xl lg:rounded-t-2xl lg:border-x lg:px-8"
+      className="mx-2 mb-2 rounded-2xl bg-surface/90 px-2 pt-1 shadow-2xl motion-safe:animate-[card-in_220ms_cubic-bezier(0.2,0,0,1)] ring-1 ring-black/10 backdrop-blur-md lg:mx-auto lg:mb-3 lg:max-w-2xl lg:px-4"
     >
       <div className="flex items-center gap-2">
         <IconButton label={t('selection.cancel')} onClick={clear}>
