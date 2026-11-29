@@ -1,6 +1,7 @@
 import { CloudOff, RefreshCw, X } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import {
   selectPlayingHere,
   usePlayer,
@@ -71,20 +72,10 @@ export function StatusBanners() {
           <p className="flex-1">
             {next
               ? t('update.availableVersion', { version: next.version })
-              : t('update.available')}
-            {next?.releaseUrl && (
-              <>
-                {' '}
-                <a
-                  href={next.releaseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold underline"
-                >
-                  {t('update.whatsNew')}
-                </a>
-              </>
-            )}
+              : t('update.available')}{' '}
+            <Link to="/whats-new" className="font-semibold underline">
+              {t('update.whatsNew')}
+            </Link>
           </p>
           <button
             type="button"

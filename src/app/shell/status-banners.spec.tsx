@@ -68,7 +68,7 @@ describe('StatusBanners', () => {
     expect(screen.queryByText(/new version/)).not.toBeInTheDocument();
   });
 
-  it('names the new version and links its release notes', () => {
+  it("names the new version and links what's new", () => {
     act(() =>
       update.useUpdate.setState({
         needRefresh: true,
@@ -81,7 +81,7 @@ describe('StatusBanners', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute(
       'href',
-      'https://example.com/v2.0.0',
+      '/whats-new',
     );
   });
 });

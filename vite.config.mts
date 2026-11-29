@@ -1,11 +1,12 @@
 /// <reference types='vitest' />
 import { execSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { buildWhatsNew, SOURCE as WHATS_NEW } from './scripts/whats-new.mjs';
 
 const outDir = './dist/spoticast';
 
@@ -105,6 +106,48 @@ function versionFile(info: BuildInfo): Plugin {
       );
     },
   };
+}
+
+/**
+ * "What's new" of the channel, from the hand-written whats-new.json grouped
+ * by version (scripts/whats-new.mjs). Served next to the app, so a waiting
+ * update can show its own notes; the dev server builds it on each request.
+ */
+function whatsNewFile(info: BuildInfo, base: string): Plugin[] {
+  const render = () =>
+    `${JSON.stringify(
+      buildWhatsNew(
+        JSON.parse(
+          readFileSync(resolve(import.meta.dirname, WHATS_NEW), 'utf8'),
+        ),
+        info,
+      ),
+      null,
+      2,
+    )}\n`;
+  return [
+    {
+      name: 'spoticast:whats-new',
+      apply: 'build',
+      closeBundle() {
+        writeFileSync(
+          resolve(import.meta.dirname, outDir, 'whats-new.json'),
+          render(),
+        );
+      },
+    },
+    {
+      name: 'spoticast:whats-new-dev',
+      apply: 'serve',
+      configureServer(server) {
+        server.middlewares.use(`${base}whats-new.json`, (_req, res) => {
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(render());
+        });
+      },
+    },
+  ];
 }
 
 /**
@@ -237,6 +280,12 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
+              // Online it shows a waiting update's notes too.
+              urlPattern: /\/whats-new\.json$/,
+              handler: 'NetworkFirst',
+              options: { cacheName: 'whats-new' },
+            },
+            {
               urlPattern: /\/charts\/[a-z]{2}\.json$/,
               handler: 'StaleWhileRevalidate',
               options: { cacheName: 'charts' },
@@ -246,6 +295,7 @@ export default defineConfig(({ mode }) => {
       }),
       apacheConfig(base),
       versionFile(build),
+      whatsNewFile(build, base),
     ],
     build: {
       outDir,

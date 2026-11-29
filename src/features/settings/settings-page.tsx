@@ -1,4 +1,13 @@
-import { Archive, Bug, Check, Download, LogOut, RefreshCw } from 'lucide-react';
+import {
+  Archive,
+  Bug,
+  Check,
+  ChevronRight,
+  Download,
+  LogOut,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -119,6 +128,14 @@ function InstallSection() {
         )}
       </div>
       <UpdateRow />
+      <Link
+        to="/whats-new"
+        className="flex items-center gap-3 px-4 py-3 font-medium hover:bg-surface-2"
+      >
+        <Sparkles className="size-5 text-fg-muted" aria-hidden />
+        <span className="flex-1">{t('whatsNew.title')}</span>
+        <ChevronRight className="size-5 text-fg-subtle" aria-hidden />
+      </Link>
     </Section>
   );
 }
@@ -146,16 +163,6 @@ function UpdateRow() {
         <p className="text-sm text-fg-muted">
           {APP_BUILD.version} · {APP_BUILD.sha} · {built}
         </p>
-        {APP_BUILD.releaseUrl && (
-          <a
-            href={APP_BUILD.releaseUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-semibold text-brand underline"
-          >
-            {t('update.releaseNotes')}
-          </a>
-        )}
         {status && (
           <p role="status" className="text-sm text-fg-muted">
             {status}

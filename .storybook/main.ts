@@ -6,8 +6,8 @@ import type { StorybookConfig } from '@storybook/react-vite';
 const config: StorybookConfig = {
   stories: ['../src/**/*.@(mdx|stories.@(js|jsx|ts|tsx))'],
   addons: [getAbsolutePath('@storybook/addon-vitest')],
-  // The app's PWA, .htaccess and version.json plugins only make sense for the
-  // app build.
+  // The app's PWA, .htaccess, version.json and whats-new.json plugins only
+  // make sense for the app build.
   viteFinal: (config) => ({
     ...config,
     plugins: (config.plugins ?? []).flat().filter((plugin) => {
@@ -18,7 +18,8 @@ const config: StorybookConfig = {
       return (
         !name.startsWith('vite-plugin-pwa') &&
         name !== 'spoticast:htaccess' &&
-        name !== 'spoticast:version'
+        name !== 'spoticast:version' &&
+        name !== 'spoticast:whats-new'
       );
     }),
   }),

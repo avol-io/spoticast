@@ -10,13 +10,10 @@ import * as controller from '../player/player-controller';
 
 import SettingsPage from './settings-page';
 
-const build = vi.hoisted(() => ({
-  beta: false,
-  releaseUrl: undefined as string | undefined,
-}));
+const build = vi.hoisted(() => ({ beta: false }));
 vi.mock('../../lib/build-info', () => ({
   get APP_BUILD() {
-    return { ...__APP_BUILD__, releaseUrl: build.releaseUrl };
+    return __APP_BUILD__;
   },
   get IS_BETA() {
     return build.beta;
@@ -36,7 +33,7 @@ vi.mock('../../lib/diagnostics/config', async (importOriginal) => ({
 describe('SettingsPage', () => {
   afterEach(() => {
     act(() => update.resetUpdate());
-    Object.assign(build, { beta: false, releaseUrl: undefined });
+    build.beta = false;
     diagnostics.enabled = true;
     closeFeedback();
   });
@@ -132,17 +129,18 @@ describe('SettingsPage', () => {
     expect(apply).toHaveBeenCalled();
   });
 
-  it('marks beta builds and links the release notes', () => {
-    Object.assign(build, {
-      beta: true,
-      releaseUrl: 'https://example.com/v1.0.0-beta.1',
-    });
+  it('marks beta builds', () => {
+    build.beta = true;
     render(<SettingsPage />, { wrapper: MemoryRouter });
     // In the mobile header and next to the version.
     expect(screen.getAllByText('Beta')).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'Release notes' })).toHaveAttribute(
+  });
+
+  it("links what's new", () => {
+    render(<SettingsPage />, { wrapper: MemoryRouter });
+    expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute(
       'href',
-      'https://example.com/v1.0.0-beta.1',
+      '/whats-new',
     );
   });
 

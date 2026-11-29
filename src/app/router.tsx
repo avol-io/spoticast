@@ -77,6 +77,10 @@ export const routes: RouteObject[] = [
         lazy: page(() => import('../features/install/install-page')),
       },
       {
+        path: 'whats-new',
+        lazy: page(() => import('../features/whats-new/whats-new-page')),
+      },
+      {
         path: 'settings',
         lazy: page(() => import('../features/settings/settings-page')),
       },

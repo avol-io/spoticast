@@ -35,7 +35,7 @@ on:
         required: true
         type: string
       release_url:
-        description: Link to what's new in the app (default the tag's page)
+        description: Release URL of version.json (default the tag's page)
         required: false
         type: string
 
@@ -87,6 +87,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: refs/tags/${{ steps.release.outputs.tag }}
+          # Every tag: "what's new" groups whats-new.json by the version that
+          # first shipped each entry (scripts/whats-new.mjs).
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:

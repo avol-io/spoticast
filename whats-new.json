@@ -1,0 +1,123 @@
+[
+  {
+    "id": "whats-new-page",
+    "type": "new",
+    "en": "What's new in each version, written for everyone: open it from Settings, or from the update notice, and scroll back through the previous versions.",
+    "it": "Le novità di ogni versione, spiegate in parole semplici: aprile dalle Impostazioni, o dall'avviso di aggiornamento, e scorri anche quelle delle versioni precedenti."
+  },
+  {
+    "id": "continue-in-spotify-same-device",
+    "type": "fixed",
+    "since": "v1.0.0-beta.13",
+    "beta": true,
+    "en": "“Continue in Spotify” keeps playing on the kind of device you're using, instead of jumping to another one.",
+    "it": "“Passa a Spotify” continua sul tipo di dispositivo che stai usando, senza saltare su un altro."
+  },
+  {
+    "id": "no-silent-device",
+    "type": "improved",
+    "since": "v1.0.0-beta.10",
+    "en": "Spoticast never picks a device on its own: when the usual one isn't available, it asks you where to play.",
+    "it": "Spoticast non sceglie mai un dispositivo da sola: se quello abituale non è disponibile, ti chiede dove ascoltare."
+  },
+  {
+    "id": "progress-where-left",
+    "type": "fixed",
+    "since": "v1.0.0-beta.10",
+    "beta": true,
+    "en": "Progress bars show where you actually stopped listening.",
+    "it": "Le barre di avanzamento mostrano il punto in cui hai davvero smesso di ascoltare."
+  },
+  {
+    "id": "device-name",
+    "type": "new",
+    "since": "v1.0.0-beta.9",
+    "en": "Each Spoticast shows up in Spotify Connect with the name of its device, like “Spoticast (iPhone)”. You can change it in Settings.",
+    "it": "Ogni Spoticast compare in Spotify Connect con il nome del suo dispositivo, ad esempio “Spoticast (iPhone)”. Puoi cambiarlo nelle Impostazioni."
+  },
+  {
+    "id": "resume-where-left",
+    "type": "improved",
+    "since": "v1.0.0-beta.8",
+    "en": "Episodes start again exactly where you left them.",
+    "it": "Gli episodi ripartono esattamente da dove li avevi lasciati."
+  },
+  {
+    "id": "friendly-dates",
+    "type": "improved",
+    "since": "v1.0.0-beta.8",
+    "en": "Release dates are easier to read: “yesterday”, the day of the week, then the date.",
+    "it": "Le date di uscita sono più facili da leggere: “ieri”, il giorno della settimana, poi la data."
+  },
+  {
+    "id": "report-problem",
+    "type": "new",
+    "since": "v1.0.0-beta.7",
+    "beta": true,
+    "en": "“Report a problem” sends us a description of what went wrong, with the details we need to fix it.",
+    "it": "“Segnala un problema” ci invia la descrizione di cosa non va, con i dettagli che servono per sistemarlo."
+  },
+  {
+    "id": "episode-card",
+    "type": "new",
+    "since": "v1.0.0-beta.6",
+    "en": "Tap an episode to open its card with the notes and all its actions. The full player has tabs for the cover, the notes and the comments.",
+    "it": "Tocca un episodio per aprire la sua scheda con le note e tutte le azioni. Il player a schermo intero ha le schede per copertina, note e commenti."
+  },
+  {
+    "id": "install-guide",
+    "type": "new",
+    "since": "v1.0.0-beta.6",
+    "en": "A short guide shows how to install Spoticast on iPhone, Android and computer.",
+    "it": "Una breve guida spiega come installare Spoticast su iPhone, Android e computer."
+  },
+  {
+    "id": "manual-playlists",
+    "type": "new",
+    "since": "v1.0.0-beta.5",
+    "en": "Create your own playlists and add episodes with “Add to playlist…”. They're saved on Spotify, so you find them on every device.",
+    "it": "Crea le tue playlist e aggiungi episodi con “Aggiungi a playlist…”. Sono salvate su Spotify, quindi le ritrovi su ogni dispositivo."
+  },
+  {
+    "id": "shared-archive",
+    "type": "improved",
+    "since": "v1.0.0-beta.5",
+    "en": "Archived episodes are archived on all your devices at once.",
+    "it": "Gli episodi archiviati risultano archiviati subito su tutti i tuoi dispositivi."
+  },
+  {
+    "id": "system-theme",
+    "type": "improved",
+    "since": "v1.0.0-beta.5",
+    "en": "The app follows your system's light or dark theme.",
+    "it": "L'app segue il tema chiaro o scuro del sistema."
+  },
+  {
+    "id": "swipe-and-select",
+    "type": "new",
+    "since": "v1.0.0-beta.4",
+    "en": "Swipe an episode left to play it next, play it last or archive it. Press and hold to select several episodes at once.",
+    "it": "Scorri un episodio verso sinistra per riprodurlo dopo, in coda o archiviarlo. Tieni premuto per selezionare più episodi insieme."
+  },
+  {
+    "id": "clear-up-next",
+    "type": "new",
+    "since": "v1.0.0-beta.4",
+    "en": "“Clear Up Next” empties the queue in one go.",
+    "it": "“Svuota la coda” toglie tutti gli episodi da In coda in un colpo solo."
+  },
+  {
+    "id": "mini-player-devices",
+    "type": "new",
+    "since": "v1.0.0-beta.3",
+    "en": "The mini player is always visible and lets you choose which device to play on.",
+    "it": "Il mini player è sempre visibile e ti fa scegliere su quale dispositivo ascoltare."
+  },
+  {
+    "id": "smart-playlists",
+    "type": "new",
+    "since": "v1.0.0-beta.3",
+    "en": "Smart playlists collect episodes from the podcasts you choose, and you can play them all from Up Next.",
+    "it": "Le playlist intelligenti raccolgono gli episodi dei podcast che scegli, e puoi riprodurle tutte da In coda."
+  }
+]

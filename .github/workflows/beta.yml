@@ -5,7 +5,7 @@
 #      variable NEXT_VERSION when it is higher (e.g. 2.0.0 for a major); N
 #      counts up from 1 for each X.Y.Z;
 #   3. deploys the tag to GitHub Pages (deploy.yml), with the commits since the
-#      previous tag as the app's "what's new" link.
+#      previous tag as release URL (in version.json).
 # Run it by hand on develop to publish a beta without a new commit (a push that
 # changes no file, like creating the branch, starts nothing).
 # Only a tag is created, no GitHub Release. Production stays manual: merge
@@ -82,7 +82,7 @@ jobs:
             git tag "$tag" "$GITHUB_SHA"
             git push origin "refs/tags/$tag"
           fi
-          # "What's new" link of the app: the commits since the previous tag.
+          # Release URL of version.json: the commits since the previous tag.
           previous=$(git describe --tags --abbrev=0 --match 'v*' "$tag^" 2>/dev/null || true)
           if [ -n "$previous" ]; then
             url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$tag"
