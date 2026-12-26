@@ -72,6 +72,8 @@ export const en = {
     dialogTitle: 'Spoticast {{version}} is ready',
     dialogIntro: 'Here is what changes. Installing restarts the app.',
     installNow: 'Install now',
+    updatedTitle: 'Spoticast is now {{version}}',
+    updatedIntro: 'Here is what changed since the last time you looked.',
     later: 'Later',
   },
   notices: {

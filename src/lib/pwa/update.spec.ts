@@ -2,8 +2,10 @@ import {
   applyUpdate,
   checkForUpdate,
   dismissUpdate,
+  installPrompted,
   markUpdatePrompted,
   markUpdateReady,
+  readSeen,
   resetUpdate,
   selectUpdatePrompt,
   UPDATE_INTERVAL_MS,
@@ -144,6 +146,27 @@ describe('update', () => {
     });
   });
 
+  it('starts from the running version, then remembers the last one seen', () => {
+    localStorage.setItem('spoticast.update-prompted', 'v0.9.0');
+    expect(readSeen()).toBe(__APP_BUILD__.version);
+    expect(localStorage.getItem('spoticast.update-prompted')).toBeNull();
+    expect(localStorage.getItem('spoticast.whats-new-seen')).toBe(
+      __APP_BUILD__.version,
+    );
+    localStorage.setItem('spoticast.whats-new-seen', 'v1.0.0');
+    expect(readSeen()).toBe('v1.0.0');
+  });
+
+  it('stores the version installed from the dialog, which stays open', async () => {
+    const activate = vi.fn().mockResolvedValue(undefined);
+    stop = watchForUpdates(fakeRegistration(), activate);
+    useUpdate.setState({ needRefresh: true, next: { version: 'v2.0.0' } });
+    await installPrompted();
+    expect(activate).toHaveBeenCalled();
+    expect(readSeen()).toBe('v2.0.0');
+    expect(selectUpdatePrompt(useUpdate.getState())).toBe(true);
+  });
+
   it('announces each named version with the dialog only once', () => {
     useUpdate.setState({ needRefresh: true });
     // No version name yet: only the banner.
@@ -154,7 +177,7 @@ describe('update', () => {
 
     markUpdatePrompted();
     expect(selectUpdatePrompt(useUpdate.getState())).toBe(false);
-    expect(localStorage.getItem('spoticast.update-prompted')).toBe('v2.0.0');
+    expect(localStorage.getItem('spoticast.whats-new-seen')).toBe('v2.0.0');
 
     useUpdate.setState({ next: { version: 'v2.1.0' } });
     expect(selectUpdatePrompt(useUpdate.getState())).toBe(true);

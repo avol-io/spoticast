@@ -74,6 +74,9 @@ export const it: Dictionary = {
     dialogTitle: 'Spoticast {{version}} è pronta',
     dialogIntro: "Ecco cosa cambia. L'installazione riavvia l'app.",
     installNow: 'Installa ora',
+    updatedTitle: 'Spoticast è aggiornata alla {{version}}',
+    updatedIntro:
+      "Ecco cosa è cambiato dall'ultima volta che hai visto le novità.",
     later: 'Più tardi',
   },
   notices: {

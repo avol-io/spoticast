@@ -1,5 +1,11 @@
 [
   {
+    "id": "whats-new-missed",
+    "type": "improved",
+    "en": "If you missed a few versions, the update screen now shows what's new in all of them, not just the latest. It also appears when Spoticast updated by itself while it was closed.",
+    "it": "Se ti sei perso qualche versione, la schermata dell'aggiornamento ora mostra le novità di tutte, non solo dell'ultima. Compare anche quando Spoticast si è aggiornata da sola mentre era chiusa."
+  },
+  {
     "id": "archive-list",
     "type": "new",
     "en": "Settings › Archive now lists the episodes Spotify still has to count as played, with what is holding them up. You can restore them one by one or select several, or tap \"Archive now\".",

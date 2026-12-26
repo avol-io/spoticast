@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import EmptyState from '../../app/ui/empty-state';
 import PageHeader from '../../app/ui/page-header';
-import { runningIndex, VersionCard } from './version-notes';
+import { VersionCard } from './version-notes';
 import { useWhatsNew } from './whats-new';
 
 /**
@@ -16,16 +16,6 @@ export function WhatsNewPage() {
   const { data, isPending, isError, refetch, isFetching } = useWhatsNew();
   const [showAll, setShowAll] = useState(false);
   const previousRef = useRef<HTMLDivElement>(null);
-
-  const running = data ? runningIndex(data) : -1;
-  const badge = (index: number) =>
-    running < 0
-      ? undefined
-      : index === running
-        ? t('whatsNew.installed')
-        : index < running
-          ? t('whatsNew.withUpdate')
-          : undefined;
 
   let content: ReactNode;
   if (isPending) {
@@ -61,16 +51,12 @@ export function WhatsNewPage() {
     const [latest, ...previous] = data;
     content = (
       <>
-        <VersionCard notes={latest} badge={badge(0)} />
+        <VersionCard notes={latest} />
         {previous.length > 0 &&
           (showAll ? (
             <div ref={previousRef} className="flex flex-col gap-4">
-              {previous.map((notes, i) => (
-                <VersionCard
-                  key={notes.version}
-                  notes={notes}
-                  badge={badge(i + 1)}
-                />
+              {previous.map((notes) => (
+                <VersionCard key={notes.version} notes={notes} />
               ))}
             </div>
           ) : (

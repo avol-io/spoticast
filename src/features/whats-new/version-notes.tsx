@@ -2,7 +2,12 @@ import { Sparkles, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { APP_BUILD } from '../../lib/build-info';
-import { changeText, type ChangeType, type VersionNotes } from './whats-new';
+import {
+  changeText,
+  compareVersions,
+  type ChangeType,
+  type VersionNotes,
+} from './whats-new';
 
 const TYPES: { type: ChangeType; icon: ReactNode }[] = [
   { type: 'new', icon: <Sparkles className="size-4" aria-hidden /> },
@@ -10,14 +15,9 @@ const TYPES: { type: ChangeType; icon: ReactNode }[] = [
   { type: 'fixed', icon: <Wrench className="size-4" aria-hidden /> },
 ];
 
-export function VersionCard({
-  notes,
-  badge,
-}: {
-  notes: VersionNotes;
-  badge?: string;
-}) {
+export function VersionCard({ notes }: { notes: VersionNotes }) {
   const { t, i18n } = useTranslation();
+  const badge = useVersionBadge(notes.version);
   const date =
     notes.date &&
     new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long' }).format(
@@ -63,7 +63,11 @@ export function VersionCard({
   );
 }
 
-/** Position of the running build in the list; -1 when it isn't listed. */
-export function runningIndex(versions: VersionNotes[]): number {
-  return versions.findIndex((v) => v.version === APP_BUILD.version);
+/** Whether a version is the running one or comes with the update. */
+function useVersionBadge(version: string): string | undefined {
+  const { t } = useTranslation();
+  if (version === APP_BUILD.version) return t('whatsNew.installed');
+  return (compareVersions(version, APP_BUILD.version) ?? 0) > 0
+    ? t('whatsNew.withUpdate')
+    : undefined;
 }

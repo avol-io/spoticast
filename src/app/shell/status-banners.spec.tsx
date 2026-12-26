@@ -73,7 +73,7 @@ describe('StatusBanners', () => {
       update.useUpdate.setState({
         needRefresh: true,
         next: { version: 'v2.0.0', releaseUrl: 'https://example.com/v2.0.0' },
-        prompted: 'v2.0.0',
+        seen: 'v2.0.0',
       }),
     );
     render(<StatusBanners />, { wrapper: MemoryRouter });

@@ -16,18 +16,33 @@ interface UpdateState {
   lastCheck?: 'upToDate' | 'downloading' | 'error';
   /** Version waiting to be applied, read from the deployed version.json. */
   next?: Pick<BuildInfo, 'version' | 'releaseUrl'>;
-  /** Last version announced with the full-screen dialog (persisted). */
-  prompted?: string;
+  /** Last version whose notes were shown on this device (persisted). */
+  seen: string;
 }
 
-const PROMPTED_KEY = 'spoticast.update-prompted';
+const SEEN_KEY = 'spoticast.whats-new-seen';
+/** Replaced by SEEN_KEY. */
+const OLD_PROMPTED_KEY = 'spoticast.update-prompted';
 
-function readPrompted(): string | undefined {
+function storeSeen(version: string) {
   try {
-    return localStorage.getItem(PROMPTED_KEY) ?? undefined;
+    localStorage.setItem(SEEN_KEY, version);
   } catch {
-    return undefined;
+    // Private mode: the notes may show again at the next launch.
   }
+}
+
+/** The first launch starts from the running version: nothing to catch up on. */
+export function readSeen(): string {
+  try {
+    localStorage.removeItem(OLD_PROMPTED_KEY);
+    const seen = localStorage.getItem(SEEN_KEY);
+    if (seen) return seen;
+  } catch {
+    // Private mode.
+  }
+  storeSeen(APP_BUILD.version);
+  return APP_BUILD.version;
 }
 
 export const useUpdate = create<UpdateState>()(() => ({
@@ -35,7 +50,7 @@ export const useUpdate = create<UpdateState>()(() => ({
   needRefresh: false,
   dismissed: false,
   checking: false,
-  prompted: readPrompted(),
+  seen: readSeen(),
 }));
 
 /**
@@ -47,18 +62,28 @@ export const selectUpdatePrompt = (s: UpdateState): boolean =>
   s.needRefresh &&
   !s.dismissed &&
   s.next !== undefined &&
-  s.prompted !== s.next.version;
+  s.seen !== s.next.version;
+
+/** The notes up to this version were shown, or there were none to show. */
+export function markSeen(version: string) {
+  useUpdate.setState({ seen: version });
+  storeSeen(version);
+}
 
 /** The dialog was closed without installing: the banner shows from now on. */
 export function markUpdatePrompted() {
   const version = useUpdate.getState().next?.version;
-  if (!version) return;
-  useUpdate.setState({ prompted: version });
-  try {
-    localStorage.setItem(PROMPTED_KEY, version);
-  } catch {
-    // Private mode: the dialog may show again at the next launch.
-  }
+  if (version) markSeen(version);
+}
+
+/**
+ * Installs from the dialog. Its notes were shown, so they don't open again
+ * after the reload; only stored, to keep the dialog up until then.
+ */
+export async function installPrompted(): Promise<void> {
+  const version = useUpdate.getState().next?.version;
+  if (version) storeSeen(version);
+  await applyUpdate();
 }
 
 let registration: ServiceWorkerRegistration | undefined;
@@ -156,7 +181,7 @@ export function dismissUpdate() {
 export function resetUpdate() {
   registration = undefined;
   try {
-    localStorage.removeItem(PROMPTED_KEY);
+    localStorage.removeItem(SEEN_KEY);
   } catch {
     // ignore
   }
@@ -168,6 +193,6 @@ export function resetUpdate() {
     checking: false,
     lastCheck: undefined,
     next: undefined,
-    prompted: undefined,
+    seen: APP_BUILD.version,
   });
 }

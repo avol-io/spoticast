@@ -36,11 +36,11 @@ const whatsNew: VersionNotes[] = [
   },
 ];
 
-function serve(notices: Notice[]) {
+function serve(notices: Notice[], versions: VersionNotes[] = whatsNew) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
     String(input).endsWith('notices.json')
       ? new Response(JSON.stringify(notices))
-      : new Response(JSON.stringify(whatsNew)),
+      : new Response(JSON.stringify(versions)),
   );
 }
 
@@ -56,11 +56,16 @@ function renderDialogs() {
   );
 }
 
-const waiting = () =>
-  update.useUpdate.setState({
-    needRefresh: true,
-    next: { version: 'v1.1.0' },
-  });
+const waiting = (version = 'v1.1.0') =>
+  update.useUpdate.setState({ needRefresh: true, next: { version } });
+
+const listed = (...versions: string[]): VersionNotes[] =>
+  versions.map((version) => ({
+    version,
+    changes: [{ type: 'new', en: `In ${version}`, it: `Nella ${version}` }],
+  }));
+
+const shown = () => screen.queryAllByText(/^In v/).map((e) => e.textContent);
 
 describe('StartupDialogs', () => {
   afterEach(() => {
@@ -74,7 +79,7 @@ describe('StartupDialogs', () => {
 
   it('announces a new version with its notes, once', async () => {
     serve([]);
-    const apply = vi.spyOn(update, 'applyUpdate').mockResolvedValue();
+    const apply = vi.spyOn(update, 'installPrompted').mockResolvedValue();
     waiting();
     renderDialogs();
     expect(
@@ -88,7 +93,7 @@ describe('StartupDialogs', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(update.useUpdate.getState().prompted).toBe('v1.1.0');
+    expect(update.useUpdate.getState().seen).toBe('v1.1.0');
   });
 
   it('waits while audio plays in this browser, not on another device', () => {
@@ -145,6 +150,60 @@ describe('StartupDialogs', () => {
     expect(
       await screen.findByRole('dialog', { name: 'news title' }),
     ).toBeInTheDocument();
+  });
+
+  it('lists every version not seen, also when the running one has no notes', async () => {
+    serve([], listed('v1.4.0', 'v1.3.0', 'v1.2.0', 'v1.1.0', 'v0.9.0'));
+    waiting('v1.3.0');
+    renderDialogs();
+    await screen.findByText('In v1.3.0');
+    expect(shown()).toEqual(['In v1.3.0', 'In v1.2.0', 'In v1.1.0']);
+
+    // Seen and put off: the next version shows alone.
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    act(() => waiting('v1.4.0'));
+    await screen.findByText('In v1.4.0');
+    expect(shown()).toEqual(['In v1.4.0']);
+  });
+
+  it('shows once what was installed without the dialog, before the notices', async () => {
+    serve(
+      [notice('news', '2026-11-20')],
+      listed('v1.1.0', 'v1.0.0', 'v0.9.0', 'v0.8.0'),
+    );
+    update.useUpdate.setState({ seen: 'v0.8.0' });
+    renderDialogs();
+    await screen.findByRole('dialog', { name: 'Spoticast is now v1.0.0' });
+    expect(shown()).toEqual(['In v1.0.0', 'In v0.9.0']);
+    expect(screen.queryByText('Install now')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(update.useUpdate.getState().seen).toBe('v1.0.0');
+    expect(
+      await screen.findByRole('dialog', { name: 'news title' }),
+    ).toBeInTheDocument();
+  });
+
+  it('skips the dialog when the installed versions have no notes', async () => {
+    serve([], listed('v1.1.0', 'v0.8.0'));
+    update.useUpdate.setState({ seen: 'v0.8.0' });
+    renderDialogs();
+    await vi.waitFor(() =>
+      expect(update.useUpdate.getState().seen).toBe('v1.0.0'),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('tries again later when the notes cannot be read', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('notices.json')
+        ? new Response(JSON.stringify([notice('news', '2026-11-20')]))
+        : new Response('', { status: 500 }),
+    );
+    update.useUpdate.setState({ seen: 'v0.8.0' });
+    renderDialogs();
+    await screen.findByRole('dialog', { name: 'news title' });
+    expect(update.useUpdate.getState().seen).toBe('v0.8.0');
   });
 
   it('forgets read ids no longer published', async () => {

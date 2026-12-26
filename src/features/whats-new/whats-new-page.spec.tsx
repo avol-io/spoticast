@@ -75,6 +75,15 @@ describe('WhatsNewPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('marks the coming versions when the installed one has no notes', async () => {
+    serve([notes('v1.0.0-beta.4', 'Newest'), notes('v1.0.0-beta.1', 'Oldest')]);
+    renderPage();
+    expect(await screen.findByText('With the update')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('Oldest')).toBeInTheDocument();
+    expect(screen.getAllByText('With the update')).toHaveLength(1);
+  });
+
   it('has no button with a single version', async () => {
     serve([notes('v1.0.0-beta.2', 'Only one')]);
     renderPage();
