@@ -1,5 +1,11 @@
 [
   {
+    "id": "archive-one-at-a-time",
+    "type": "improved",
+    "en": "With Spoticast open on several devices or tabs, only one at a time now marks the archived episodes as played on Spotify. The others wait and show it in Settings › Archive.",
+    "it": "Con Spoticast aperta su più dispositivi o schede, ora solo una alla volta segna come ascoltati su Spotify gli episodi archiviati. Le altre aspettano e lo indicano in Impostazioni › Archivio."
+  },
+  {
     "id": "whats-new-missed",
     "type": "improved",
     "en": "If you missed a few versions, the update screen now shows what's new in all of them, not just the latest. It also appears when Spoticast updated by itself while it was closed.",

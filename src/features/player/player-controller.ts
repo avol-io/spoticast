@@ -42,6 +42,13 @@ import {
   type NowPlaying,
 } from './playback';
 import { usePlayer } from './player-store';
+import {
+  holdArchiveLock,
+  isArchiveLockedElsewhere,
+  LOCK_MS,
+  releaseArchiveLock,
+  withTabLock,
+} from '../archive/archive-lock';
 import { syncArchive } from '../archive/archive-playlist';
 import {
   isResting,
@@ -1523,6 +1530,16 @@ export function archiveSyncDeps({ manual = false } = {}): ArchiveSyncDeps {
         Date.now() - state.timestamp > REMOTE_PAUSE_MS
       );
     },
+    hold: async () => {
+      const lock = await holdArchiveLock();
+      if (lock === 'acquired') {
+        if (usePlayer.getState().archiveIssue === 'elsewhere')
+          usePlayer.setState({ archiveIssue: null });
+        // What other devices completed or restored so far.
+        await syncArchive().catch(() => undefined);
+      }
+      return lock;
+    },
     check: async (id) => {
       const { resume_point, show } = await getEpisode(id);
       return { done: !!resume_point?.fully_played, showId: show?.id };
@@ -1597,6 +1614,19 @@ export function archiveSyncDeps({ manual = false } = {}): ArchiveSyncDeps {
 }
 
 let archiveRun: Promise<void> | null = null;
+/** The user tapped "Archive now" since the current run started. */
+let archiveAsked = false;
+/** When another device or tab was last found at work on the archive. */
+let elsewhereAt = 0;
+
+/** Another device or tab has the archive: tell who asked, and wait. */
+async function archivingElsewhere() {
+  elsewhereAt = Date.now();
+  usePlayer.setState({ archiveIssue: 'elsewhere' });
+  if (archiveAsked) toast(i18n.t('archive.stateElsewhere'));
+  // The list gets shorter here too.
+  await syncArchive().catch(() => undefined);
+}
 
 /**
  * Completes pending archived episodes one by one while the player is idle.
@@ -1607,6 +1637,7 @@ export function runArchiveSync({ manual = false } = {}): Promise<void> {
   if (manual) {
     void player?.activateElement();
     autoplayBlocked = false;
+    archiveAsked = true;
     usePlayer.setState({ archiveIssue: null });
   }
   archiveRun ??= (async () => {
@@ -1615,26 +1646,48 @@ export function runArchiveSync({ manual = false } = {}): Promise<void> {
     // Other open devices share the archive: don't all start at once.
     if (!manual) await sleep(Math.random() * 3000);
     const deps = archiveSyncDeps({ manual });
-    for (;;) {
-      if (document.hidden) break;
-      const result = await syncNextArchived({
-        ...deps,
-        markAttempt: (id, attempt) => {
-          deps.markAttempt(id, attempt);
-          const entry = useArchiveStore.getState().pending[id];
-          if (entry && !entry.uncounted && isResting(entry))
-            gaveUp.push(entry.name);
-        },
-      });
-      if (result !== 'idle' && result !== 'busy')
-        diag('archive', 'silent sync', { result });
-      if (result === 'blocked') usePlayer.setState({ archiveIssue: 'tap' });
-      else if (result === 'unavailable')
-        usePlayer.setState({ archiveIssue: 'unavailable' });
-      else if (result === 'synced') usePlayer.setState({ archiveIssue: null });
-      if (!['synced', 'retry', 'skipped'].includes(result)) break;
-      await sleep(result === 'skipped' ? 100 : 1000);
-    }
+    const complete = async () => {
+      for (;;) {
+        if (document.hidden) break;
+        const result = await syncNextArchived({
+          ...deps,
+          markAttempt: (id, attempt) => {
+            deps.markAttempt(id, attempt);
+            const entry = useArchiveStore.getState().pending[id];
+            if (entry && !entry.uncounted && isResting(entry))
+              gaveUp.push(entry.name);
+          },
+        });
+        if (result !== 'idle' && result !== 'busy')
+          diag('archive', 'silent sync', { result });
+        if (
+          result === 'elsewhere' ||
+          // It plays the episodes: that keeps this one busy as well.
+          (result === 'busy' &&
+            archiveAsked &&
+            (await isArchiveLockedElsewhere().catch(() => false)))
+        )
+          await archivingElsewhere();
+        else if (
+          usePlayer.getState().archiveIssue === 'elsewhere' &&
+          (result === 'idle' ||
+            (result === 'busy' && Date.now() - elsewhereAt > LOCK_MS))
+        )
+          usePlayer.setState({ archiveIssue: null });
+        else if (result === 'blocked')
+          usePlayer.setState({ archiveIssue: 'tap' });
+        else if (result === 'unavailable')
+          usePlayer.setState({ archiveIssue: 'unavailable' });
+        else if (result === 'synced')
+          usePlayer.setState({ archiveIssue: null });
+        if (!['synced', 'retry', 'skipped'].includes(result)) break;
+        await sleep(result === 'skipped' ? 100 : 1000);
+      }
+    };
+    const alone = await withTabLock(() =>
+      complete().finally(releaseArchiveLock),
+    );
+    if (!alone) await archivingElsewhere();
     if (gaveUp.length)
       toast(
         gaveUp.length === 1
@@ -1644,6 +1697,7 @@ export function runArchiveSync({ manual = false } = {}): Promise<void> {
       );
   })().finally(() => {
     archiveRun = null;
+    archiveAsked = false;
   });
   return archiveRun;
 }

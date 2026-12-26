@@ -376,6 +376,8 @@ export const it: Dictionary = {
       'Il browser chiede un tocco prima di riprodurre audio: tocca “Archivia ora”.',
     stateUnavailable:
       'Al momento questo browser non raggiunge Spotify. Riprova da solo.',
+    stateElsewhere:
+      "Un altro dispositivo o un'altra scheda sta già archiviando. Qui riparte da solo quando ha finito.",
     stateResting:
       'Spotify non li ha accettati. Spoticast riprova dopo un giorno, o subito se tocchi “Archivia ora”.',
     stateSoon: 'Non stai ascoltando nulla: inizia tra pochi secondi.',

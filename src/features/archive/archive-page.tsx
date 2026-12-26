@@ -39,6 +39,7 @@ function useSyncState(count: number, resting: number): string {
   if (sdkStatus !== 'ready') return t('archive.stateConnecting');
   if (archiveIssue === 'tap') return t('archive.stateTap');
   if (archiveIssue === 'unavailable') return t('archive.stateUnavailable');
+  if (archiveIssue === 'elsewhere') return t('archive.stateElsewhere');
   if (resting === count) return t('archive.stateResting');
   return t('archive.stateSoon');
 }

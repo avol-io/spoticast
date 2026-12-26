@@ -6,7 +6,9 @@ import { queueKey, type QueueData } from '../queue/queue';
 import { queryClient } from '../../lib/query/query-client';
 import { useQueueStore } from '../queue/queue-store';
 import * as archive from '../archive/archive-playlist';
-import type { PendingArchive } from '../archive/archive-store';
+import * as lock from '../archive/archive-lock';
+import { useArchiveStore, type PendingArchive } from '../archive/archive-store';
+import { useToasts } from '../../lib/storage/toasts';
 import type { NowPlaying } from './playback';
 import { useSettings } from '../../lib/storage/settings';
 import {
@@ -16,6 +18,7 @@ import {
   pause,
   playEpisode,
   resetQueueSync,
+  runArchiveSync,
   resume,
   resumeSync,
   seekTo,
@@ -476,6 +479,88 @@ describe('back from the background', () => {
       expect(await deps.isIdle()).toBe(false);
       document.body.click();
       expect(await deps.isIdle()).toBe(true);
+    });
+  });
+
+  describe('one Spoticast at a time on the archive', () => {
+    const arch = {
+      id: 'arch',
+      uri: 'spotify:episode:arch',
+      name: 'arch',
+      durationMs: 60_000,
+      archivedAt: 0,
+      attempts: 0,
+      sharedAt: 0,
+    };
+    let start: ReturnType<typeof vi.spyOn>;
+    let release: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      resetQueueSync();
+      useToasts.setState({ toasts: [] });
+      useArchiveStore.setState({ pending: { arch } });
+      usePlayer.setState({ archiveIssue: null });
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      vi.spyOn(endpoints, 'getPlaybackState').mockResolvedValue(
+        null as unknown as PlaybackState,
+      );
+      start = vi.spyOn(endpoints, 'startPlayback').mockResolvedValue();
+      release = vi.spyOn(lock, 'releaseArchiveLock').mockResolvedValue();
+    });
+    afterEach(() => {
+      useArchiveStore.setState({ pending: {} });
+      usePlayer.setState({ archiveIssue: null });
+      resetQueueSync();
+    });
+
+    it('waits for the other device, and says so only when asked', async () => {
+      vi.spyOn(lock, 'holdArchiveLock').mockResolvedValue('elsewhere');
+      await runArchiveSync();
+      expect(usePlayer.getState().archiveIssue).toBe('elsewhere');
+      expect(useToasts.getState().toasts).toHaveLength(0);
+      await runArchiveSync({ manual: true });
+      expect(useToasts.getState().toasts).toHaveLength(1);
+      expect(start).not.toHaveBeenCalled();
+      expect(archive.syncArchive).toHaveBeenCalledTimes(2);
+    });
+
+    it('says so also while the other device plays an episode', async () => {
+      vi.spyOn(endpoints, 'getPlaybackState').mockResolvedValue({
+        device: device('phone'),
+        is_playing: true,
+      } as unknown as PlaybackState);
+      vi.spyOn(lock, 'isArchiveLockedElsewhere').mockResolvedValue(true);
+      await runArchiveSync({ manual: true });
+      expect(usePlayer.getState().archiveIssue).toBe('elsewhere');
+      expect(useToasts.getState().toasts).toHaveLength(1);
+    });
+
+    it('waits for another tab of this browser', async () => {
+      vi.spyOn(lock, 'withTabLock').mockResolvedValue(false);
+      const hold = vi.spyOn(lock, 'holdArchiveLock');
+      await runArchiveSync({ manual: true });
+      expect(usePlayer.getState().archiveIssue).toBe('elsewhere');
+      expect(hold).not.toHaveBeenCalled();
+    });
+
+    it('frees the lock when the user takes the player', async () => {
+      vi.spyOn(endpoints, 'transferPlayback').mockResolvedValue();
+      vi.spyOn(lock, 'holdArchiveLock').mockImplementation(async () => {
+        await transferTo('phone');
+        return 'acquired';
+      });
+      await runArchiveSync();
+      expect(start).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledTimes(1);
+    });
+
+    it('frees the lock when the archive is done', async () => {
+      vi.spyOn(lock, 'holdArchiveLock').mockImplementation(async () => {
+        useArchiveStore.setState({ pending: {} });
+        return 'acquired';
+      });
+      await runArchiveSync();
+      expect(release).toHaveBeenCalledTimes(1);
     });
   });
 

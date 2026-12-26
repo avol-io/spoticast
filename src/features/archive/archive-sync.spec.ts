@@ -16,6 +16,7 @@ function deps(overrides: Partial<ArchiveSyncDeps> = {}) {
   const d: ArchiveSyncDeps = {
     pending: () => [pending('a')],
     isIdle: async () => true,
+    hold: async () => 'held',
     check: async () => ({ done: false, showId: 'show' }),
     isUncountedShow: () => false,
     getVolume: async () => 0.8,
@@ -55,6 +56,46 @@ describe('syncNextArchived', () => {
 
   it('waits while something is playing', async () => {
     const { d, calls } = deps({ isIdle: async () => false });
+    expect(await syncNextArchived(d)).toBe('busy');
+    expect(calls).toEqual([]);
+  });
+
+  it('plays nothing while another device has the archive', async () => {
+    const { d, calls } = deps({ hold: async () => 'elsewhere' });
+    expect(await syncNextArchived(d)).toBe('elsewhere');
+    expect(calls).toEqual([]);
+  });
+
+  it('retries later when the lock cannot be read', async () => {
+    const { d, calls } = deps({ hold: () => Promise.reject(new Error()) });
+    expect(await syncNextArchived(d)).toBe('unavailable');
+    expect(calls).toEqual([]);
+  });
+
+  it('picks the episode after taking the lock', async () => {
+    let list = [pending('a'), pending('b')];
+    const { d, calls } = deps({
+      pending: () => list,
+      hold: async () => {
+        // Another device had completed it.
+        list = [pending('b')];
+        return 'acquired';
+      },
+    });
+    expect(await syncNextArchived(d)).toBe('synced');
+    expect(calls).toContain('synced b');
+    expect(calls).not.toContain('syncing a');
+  });
+
+  it('gives way to playback started while taking the lock', async () => {
+    let idle = true;
+    const { d, calls } = deps({
+      isIdle: async () => idle,
+      hold: async () => {
+        idle = false;
+        return 'acquired';
+      },
+    });
     expect(await syncNextArchived(d)).toBe('busy');
     expect(calls).toEqual([]);
   });

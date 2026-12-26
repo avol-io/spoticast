@@ -111,6 +111,8 @@ describe('ArchivePage', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/Nothing is playing/);
     act(() => usePlayer.setState({ archiveIssue: 'tap' }));
     expect(screen.getByRole('status')).toHaveTextContent(/needs a tap/);
+    act(() => usePlayer.setState({ archiveIssue: 'elsewhere' }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Another device/);
     act(() => usePlayer.setState({ sdkStatus: 'error' }));
     expect(screen.getByRole('status')).toHaveTextContent(/can’t play Spotify/);
   });

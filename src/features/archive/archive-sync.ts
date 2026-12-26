@@ -14,6 +14,11 @@ export interface ArchiveSyncDeps {
   pending: () => PendingArchive[];
   /** True when nothing plays anywhere and the in-browser player is ready. */
   isIdle: () => Promise<boolean>;
+  /**
+   * Makes sure no other Spoticast works on the archive. `acquired`: only
+   * now, so what is pending was read again and time has passed.
+   */
+  hold: () => Promise<'acquired' | 'held' | 'elsewhere'>;
   /** Whether Spotify counts it as completed already. */
   check: (id: string) => Promise<EpisodeCheck>;
   /** Spotify is known not to count this show from a browser. */
@@ -51,6 +56,8 @@ export type SyncResult =
   /** Of a show Spotify doesn't count: left as it is. */
   | 'skipped'
   | 'aborted'
+  /** Another device is completing the archive. */
+  | 'elsewhere'
   /** The browser wants a tap before playing audio. */
   | 'blocked'
   /** Offline or no device: nothing wrong with the episode. */
@@ -66,9 +73,19 @@ export type SyncResult =
 export async function syncNextArchived(
   deps: ArchiveSyncDeps,
 ): Promise<SyncResult> {
-  const next = deps.pending().find((p) => canAttempt(p));
-  if (!next) return 'idle';
+  const pick = () => deps.pending().find((p) => canAttempt(p));
+  if (!pick()) return 'idle';
   if (!(await deps.isIdle())) return 'busy';
+  let lock;
+  try {
+    lock = await deps.hold();
+  } catch {
+    return 'unavailable';
+  }
+  if (lock === 'elsewhere') return 'elsewhere';
+  if (lock === 'acquired' && !(await deps.isIdle())) return 'busy';
+  const next = pick();
+  if (!next) return 'idle';
   const { done, showId } = await deps
     .check(next.id)
     .catch((): EpisodeCheck => ({ done: false }));

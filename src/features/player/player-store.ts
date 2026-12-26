@@ -27,7 +27,7 @@ interface PlayerState {
   /** Which one (its id). */
   archiveSyncingId: string | null;
   /** Why the last archive sync had to stop, until one goes through. */
-  archiveIssue: 'tap' | 'unavailable' | null;
+  archiveIssue: 'tap' | 'unavailable' | 'elsewhere' | null;
   /** A start is waiting for the user to pick a device (the usual one isn't available). */
   devicePrompt: boolean;
   setFullPlayerOpen: (open: boolean) => void;

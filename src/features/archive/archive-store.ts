@@ -67,6 +67,8 @@ interface ArchiveState {
   uncountedShows: Record<string, string[]>;
   /** The archive playlist on Spotify. */
   playlistId: string | null;
+  /** This browser in the lock of the archive (see `archive-lock.ts`). */
+  lockId: string | null;
   archive: (episode: SimplifiedEpisode) => void;
   restore: (episode: SimplifiedEpisode) => void;
   markSynced: (id: string) => void;
@@ -116,6 +118,7 @@ export const useArchiveStore = create<ArchiveState>()(
       restored: {},
       uncountedShows: {},
       playlistId: null,
+      lockId: null,
       archive: (episode) =>
         set((s) => {
           const restored = { ...s.restored };

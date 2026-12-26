@@ -365,6 +365,8 @@ export const en = {
       'The browser needs a tap before playing audio: tap “Archive now”.',
     stateUnavailable:
       'Spotify can’t be reached from this browser right now. It tries again by itself.',
+    stateElsewhere:
+      'Another device or tab is already archiving. This one starts by itself when it’s done.',
     stateResting:
       'Spotify didn’t accept them. Spoticast tries again after a day, or now if you tap “Archive now”.',
     stateSoon: 'Nothing is playing: it starts in a few seconds.',

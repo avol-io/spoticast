@@ -140,6 +140,8 @@ class App {
     const tokens = { ...(await currentTokens()), refreshToken: '' };
     // From a page of the same origin without the app, which would write too.
     await this.page.goto(`${ORIGIN}/whats-new.json`);
+    // A page closed at work leaves its lock on the archive.
+    await this.lockArchive(null);
     await this.page.evaluate(
       async (seed) => {
         for (const { name } of await indexedDB.databases())
@@ -207,6 +209,24 @@ class App {
       await expect(this.page.getByRole('article')).toHaveCount(queue.length);
     // Startup reads and cleanup.
     await sleep(2500);
+  }
+
+  /** Locks the archive as another device would; null: frees it. */
+  async lockArchive(id) {
+    const lock = id
+      ? ` · lock:${id}.${(Date.now() + 5 * 60_000).toString(36)}`
+      : '';
+    await api(`/playlists/${this.playlists.archive}`, {
+      method: 'PUT',
+      body: { description: `Spoticast archive · sca1${lock}` },
+    });
+  }
+
+  async archiveDescription() {
+    const { description } = await api(
+      `/playlists/${this.playlists.archive}?fields=description`,
+    );
+    return description;
   }
 
   row(episode) {

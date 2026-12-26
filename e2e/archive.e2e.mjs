@@ -25,6 +25,8 @@ test('completes an archived episode without touching the paused one', async ({
     `/episodes/${archived.id}?market=from_token`,
   );
   expect(resume_point.fully_played).toBe(true);
+  await app.logged('archive lock released', { timeout: 15_000 });
+  expect(await app.archiveDescription()).toBe('Spoticast archive · sca1');
   expect((await app.playback())?.is_playing ?? false).toBe(false);
 
   await app.press('Play');
@@ -32,6 +34,21 @@ test('completes an archived episode without touching the paused one', async ({
   const state = await app.playback();
   expect(state.progress_ms).toBeGreaterThan(595_000);
   expect(state.device.volume_percent).toBe(100);
+});
+
+test('leaves the archive to the device at work on it', async ({ app }) => {
+  const [archived] = app.pick(1);
+  app.unplayed.add(archived.id);
+  await app.start([], { archived: [archived] });
+  await app.lockArchive('otherdev');
+  await app.logged('archive silent sync {"result":"elsewhere"}', {
+    timeout: 45_000,
+  });
+  expect(await app.log()).not.toContainEqual(
+    expect.stringContaining('silent sync start'),
+  );
+  expect(await app.archiveDescription()).toContain('lock:otherdev.');
+  await app.lockArchive(null);
 });
 
 for (const wait of [0, 500, 2500])
