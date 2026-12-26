@@ -4,6 +4,7 @@ import {
   Check,
   ChevronRight,
   Download,
+  ListChecks,
   LogOut,
   RefreshCw,
   Sparkles,
@@ -18,10 +19,7 @@ import Switch from '../../app/ui/switch';
 import { logout } from '../../lib/spotify/auth';
 import { promptInstall, useInstall } from '../../lib/pwa/install';
 import { applyUpdate, checkForUpdate, useUpdate } from '../../lib/pwa/update';
-import {
-  MAX_ARCHIVE_ATTEMPTS,
-  useArchiveStore,
-} from '../archive/archive-store';
+import { isResting, useArchiveStore } from '../archive/archive-store';
 import { runArchiveSync } from '../player/player-controller';
 import MarketSelect from '../search/market-select';
 import { selectPlayingHere, usePlayer } from '../player/player-store';
@@ -201,12 +199,12 @@ function UpdateRow() {
 
 function ArchiveSection() {
   const { t } = useTranslation();
-  const pending = Object.values(useArchiveStore((s) => s.pending));
+  const archived = Object.values(useArchiveStore((s) => s.pending));
+  // Nothing more to do for those Spotify doesn't count.
+  const pending = archived.filter((p) => !p.uncounted);
   const retryFailed = useArchiveStore((s) => s.retryFailed);
   const syncing = usePlayer((s) => s.archiveSyncing);
-  const failed = pending.filter(
-    (p) => p.attempts >= MAX_ARCHIVE_ATTEMPTS,
-  ).length;
+  const failed = pending.filter((p) => isResting(p)).length;
 
   return (
     <Section title={t('archive.settingsTitle')}>
@@ -232,7 +230,7 @@ function ArchiveSection() {
               disabled={syncing}
               onClick={() => {
                 retryFailed();
-                void runArchiveSync();
+                void runArchiveSync({ manual: true });
               }}
               className="flex items-center gap-1.5 rounded-full bg-surface-3 px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
             >
@@ -242,6 +240,19 @@ function ArchiveSection() {
           )}
         </div>
       </div>
+      <Link
+        to="/settings/archive"
+        className="flex items-center gap-3 px-4 py-3 font-medium hover:bg-surface-2"
+      >
+        <ListChecks className="size-5 text-fg-muted" aria-hidden />
+        <span className="flex-1">{t('archive.pageTitle')}</span>
+        {archived.length > 0 && (
+          <span className="text-sm text-fg-muted tabular-nums">
+            {archived.length}
+          </span>
+        )}
+        <ChevronRight className="size-5 text-fg-subtle" aria-hidden />
+      </Link>
     </Section>
   );
 }

@@ -9,7 +9,9 @@
     "test": "nx test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "charts": "node scripts/fetch-charts.mjs"
+    "charts": "node scripts/fetch-charts.mjs",
+    "e2e": "node e2e/login.mjs && playwright test -c e2e/playwright.config.mjs",
+    "e2e:logout": "node e2e/login.mjs --forget"
   },
   "nx": {
     "includedScripts": []

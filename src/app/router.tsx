@@ -84,6 +84,10 @@ export const routes: RouteObject[] = [
         path: 'settings',
         lazy: page(() => import('../features/settings/settings-page')),
       },
+      {
+        path: 'settings/archive',
+        lazy: page(() => import('../features/archive/archive-page')),
+      },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

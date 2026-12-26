@@ -124,7 +124,7 @@ describe('Up Next sync', () => {
 
     // The device moves on to b with the old order: reload it on b.
     setNowPlaying(playing('b', { positionMs: 0 }));
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(1100);
     expect(play).toHaveBeenCalledWith(
       expect.objectContaining({ offsetUri: 'spotify:episode:b' }),
     );
@@ -155,7 +155,7 @@ describe('Up Next sync', () => {
 
     // Resumed elsewhere and reached the end: the device picked b, not c.
     setNowPlaying(playing('b', { positionMs: 0 }));
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(1100);
     expect(play).toHaveBeenCalledWith(
       expect.objectContaining({
         offsetUri: 'spotify:episode:c',
@@ -239,6 +239,82 @@ describe('Up Next sync', () => {
     setNowPlaying(playing('b', { positionMs: 0 }));
     await vi.advanceTimersByTimeAsync(2500);
     expect(play).not.toHaveBeenCalled();
+  });
+});
+
+describe('a start after a queue change', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    queryClient.clear();
+    usePlayer.setState({ nowPlaying: null });
+  });
+
+  it('gives Spotify a moment to apply the new order', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    resetQueuePlaylistCache();
+    resetQueueSync();
+    useQueueStore.setState({ playlistId: 'pl', userId: 'me' });
+    vi.spyOn(endpoints, 'libraryContains').mockResolvedValue([true]);
+    vi.spyOn(endpoints, 'getEpisode').mockRejectedValue(new Error('offline'));
+    vi.spyOn(endpoints, 'getPlaybackState').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    let movedAt = 0;
+    vi.spyOn(endpoints, 'reorderPlaylistItem').mockImplementation(async () => {
+      movedAt = Date.now();
+      return { snapshot_id: 's' };
+    });
+    let startedAt = 0;
+    vi.spyOn(endpoints, 'startPlayback').mockImplementation(async () => {
+      startedAt = Date.now();
+    });
+    queryClient.setQueryData<QueueData>(queueKey, {
+      episodes: [ep('a'), ep('b')],
+      otherCount: 0,
+    });
+    usePlayer.setState({ nowPlaying: playing('z') });
+    const started = playEpisode(ep('b'));
+    await vi.advanceTimersByTimeAsync(1500);
+    await started;
+    expect(startedAt - movedAt).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('is not overtaken by a reload of the episode it replaces', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    resetQueuePlaylistCache();
+    resetQueueSync();
+    useQueueStore.setState({ playlistId: 'pl', userId: 'me' });
+    vi.spyOn(endpoints, 'libraryContains').mockResolvedValue([true]);
+    // A slow answer: the queue has changed long before the start goes out.
+    vi.spyOn(endpoints, 'getEpisode').mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    vi.spyOn(endpoints, 'getPlaybackState').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    vi.spyOn(endpoints, 'reorderPlaylistItem').mockResolvedValue({
+      snapshot_id: 's',
+    });
+    const play = vi.spyOn(endpoints, 'startPlayback').mockResolvedValue();
+    queryClient.setQueryData<QueueData>(queueKey, {
+      episodes: [ep('a'), ep('b'), ep('c')],
+      otherCount: 0,
+    });
+    const stop = watchQueue();
+    usePlayer.setState({ nowPlaying: playing('z') });
+    const first = playEpisode(ep('a'));
+    await vi.advanceTimersByTimeAsync(4000);
+    await first;
+    usePlayer.setState({ nowPlaying: playing('a') });
+    play.mockClear();
+    const second = playEpisode(ep('c'));
+    await vi.advanceTimersByTimeAsync(6000);
+    await second;
+    expect(play.mock.calls.map(([o]) => o.offsetUri)).toEqual([
+      'spotify:episode:c',
+    ]);
+    stop();
   });
 });
 
@@ -432,6 +508,15 @@ describe('start position', () => {
       getEpisode.mockResolvedValue(onSpotify('a', 0, true));
       await playEpisode(onSpotify('a', 0));
       expect(startedAt()).toBe(0);
+    });
+
+    it('goes on with a finished episode being listened to again', async () => {
+      getEpisode.mockResolvedValue({
+        ...onSpotify('a', 3166, true),
+        duration_ms: 6_300_000,
+      });
+      await playEpisode(onSpotify('a', 0));
+      expect(startedAt()).toBe(3_166_000);
     });
   });
 

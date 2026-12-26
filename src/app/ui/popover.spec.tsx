@@ -45,7 +45,12 @@ describe('Popover', () => {
     await userEvent.click(screen.getByText('Outside'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    // A dialog around it listens too: Escape is for the panel only.
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
     await userEvent.keyboard('{Escape}');
+    document.removeEventListener('keydown', outer);
+    expect(outer).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

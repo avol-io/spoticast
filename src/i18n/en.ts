@@ -323,7 +323,7 @@ export const en = {
     pendingHint: 'Archived: waiting to be marked as played on Spotify',
     restoredHint: 'Restored here: Spotify still counts it as played',
     syncFailed:
-      'Spotify didn’t mark “{{name}}” as played. You can retry from Settings.',
+      'Spotify didn’t mark “{{name}}” as played. Spoticast will try again tomorrow, or you can retry from Settings.',
     settingsTitle: 'Archive',
     syncHint:
       'While nothing is playing, Spoticast marks archived episodes as played on Spotify by silently playing their last seconds in this browser. The archive is shared through the private playlist “Spoticast · Archive”, so any of your devices with Spoticast open can do it.',
@@ -335,6 +335,43 @@ export const en = {
     allSynced: 'Everything is in sync with Spotify',
     retry: 'Retry now',
     syncing: 'Syncing the archive…',
+    restoredMany_one: '{{count}} episode restored',
+    restoredMany_other: '{{count}} episodes restored',
+    syncFailedMany_one:
+      'Spotify didn’t mark {{count}} episode as played. Spoticast will try again tomorrow.',
+    syncFailedMany_other:
+      'Spotify didn’t mark {{count}} episodes as played. Spoticast will try again tomorrow.',
+    pageTitle: 'Episodes waiting to be archived',
+    uncountedTitle_one: '{{count}} episode archived in Spoticast only',
+    uncountedTitle_other: '{{count}} episodes archived in Spoticast only',
+    uncountedHint:
+      'Spotify doesn’t record listening to these podcasts from a browser, so it will go on showing them as unplayed. In Spoticast they are archived on all your devices, and there is nothing else to do.',
+    retryUncounted: 'Try again',
+    pageTitleShort: 'To archive',
+    pageHint:
+      'These episodes are already archived in Spoticast; Spotify still has to count them as played. Each one takes about ten seconds: keep Spoticast open on screen with nothing playing. Restore the ones you want to listen to.',
+    pageEmptyHint:
+      'Archived episodes appear here until Spotify counts them as played.',
+    syncNow: 'Archive now',
+    stateRunning_one: 'Working on it: {{count}} episode left.',
+    stateRunning_other: 'Working on it: {{count}} episodes left.',
+    statePlaying: 'Waiting: it starts when you pause what is playing.',
+    stateNoPlayer:
+      'This browser can’t play Spotify, so it can’t complete them. Open Spoticast on another device.',
+    stateConnecting: 'Connecting this browser to Spotify…',
+    stateTap:
+      'The browser needs a tap before playing audio: tap “Archive now”.',
+    stateUnavailable:
+      'Spotify can’t be reached from this browser right now. It tries again by itself.',
+    stateResting:
+      'Spotify didn’t accept them. Spoticast tries again after a day, or now if you tap “Archive now”.',
+    stateSoon: 'Nothing is playing: it starts in a few seconds.',
+    entryWaiting: 'Waiting',
+    entryRunning: 'Archiving now…',
+    entryRetrying_one: 'Waiting, {{count}} failed attempt',
+    entryRetrying_other: 'Waiting, {{count}} failed attempts',
+    entryFailed_one: 'Failed after {{count}} attempt: next one in a day',
+    entryFailed_other: 'Failed after {{count}} attempts: next one in a day',
   },
   filters: {
     title: 'Filters',

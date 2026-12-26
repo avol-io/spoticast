@@ -24,6 +24,7 @@ import {
   prependToQueue,
   queueKey,
   pruneFinishedFromQueue,
+  queuePlayable,
   queueSettled,
   removeFromQueue,
   removeManyFromQueue,
@@ -32,6 +33,7 @@ import {
 import { queueDrift, upcoming } from '../queue/queue-sync';
 import {
   currentPosition,
+  END_MARGIN_MS,
   findPreferredDevice,
   finishedEpisode,
   fromApiState,
@@ -42,11 +44,13 @@ import {
 import { usePlayer } from './player-store';
 import { syncArchive } from '../archive/archive-playlist';
 import {
-  MAX_ARCHIVE_ATTEMPTS,
+  isResting,
+  MAX_UNCOUNTED_OF_SHOW,
   useArchiveStore,
 } from '../archive/archive-store';
 import {
   syncNextArchived,
+  TAIL_MS,
   type ArchiveSyncDeps,
 } from '../archive/archive-sync';
 import {
@@ -66,18 +70,128 @@ let lastFinished: { uri: string; at: number } | null = null;
 // tail, SDK events must not reach the UI; any user command takes over.
 let archiveSyncing = false;
 let userActed = false;
-let volumeBeforeSync = 1;
-let uiBeforeSync: NowPlaying | null = null;
-/** The sync loaded the snapshot back into this browser. */
-let restoredHere = false;
+let userActedAt = 0;
+/** Volume to go back to: set while a silent sync keeps the player at 0. */
+let mutedVolume: number | null = null;
+/** The browser won't start audio before the next tap. */
+let autoplayBlocked = false;
+
+/**
+ * `nowPlaying` shows an episode this browser doesn't have loaded: a silent
+ * archive sync replaced it, or it failed to play. What the player holds
+ * instead stays out of the UI, and Play loads the shown episode again.
+ * (Loading it back at once would start it: the SDK ignores a pause while it
+ * is still loading.)
+ */
+let parked: {
+  /** What the player holds instead. */
+  uri: string | null;
+  /** Until then nothing this browser reports counts (see holdFailed). */
+  holdUntil: number;
+} | null = null;
+
+/**
+ * The last episode completed silently. Spotify goes on reporting it as
+ * loaded, under this browser's old device id after a reload: it is not what
+ * the user was listening to.
+ */
+const SILENT_KEY = 'spoticast.silent-episode';
+
+function rememberSilent(uri: string | null) {
+  try {
+    if (uri) localStorage.setItem(SILENT_KEY, uri);
+    else localStorage.removeItem(SILENT_KEY);
+  } catch {
+    // Storage unavailable: it may show up once after a reload.
+  }
+}
+
+function isSilentLeftover(next: NowPlaying | null): boolean {
+  if (!next?.paused || usePlayer.getState().nowPlaying) return false;
+  try {
+    return localStorage.getItem(SILENT_KEY) === next.uri;
+  } catch {
+    return false;
+  }
+}
 
 function userAction() {
   userActed = true;
+  userActedAt = Date.now();
   if (archiveSyncing) {
+    // The volume stays at 0 until the user's episode replaces the tail.
     diag('archive', 'silent sync interrupted');
     archiveSyncing = false;
-    void player?.setVolume(volumeBeforeSync);
   }
+}
+
+/** A start of `uri` was asked for: its events count from now on. */
+function unpark(uri: string) {
+  // Something of the user plays from now on, wherever it is.
+  rememberSilent(null);
+  if (!parked) return;
+  parked = parked.uri === uri ? null : { ...parked, holdUntil: 0 };
+}
+
+/** True for states about what sits in the player behind a parked episode. */
+function isParkedNoise(next: NowPlaying | null): boolean {
+  if (!parked) return false;
+  if (!next) return true;
+  if (!next.isLocal) return next.paused;
+  if (Date.now() < parked.holdUntil) {
+    parked = { ...parked, uri: next.uri };
+    return true;
+  }
+  return next.uri === parked.uri;
+}
+
+/**
+ * Pauses this browser for good: the SDK ignores a pause while it loads, so
+ * check until it stays paused. Gives up as soon as `active` turns false.
+ * Resolves to false when it wouldn't stop.
+ */
+async function pauseHere(
+  active: () => boolean,
+  { settleMs = 0, timeoutMs = 8_000 } = {},
+): Promise<boolean> {
+  const startedAt = Date.now();
+  let quietSince: number | null = null;
+  while (Date.now() - startedAt < timeoutMs) {
+    if (!active()) return true;
+    const state = await player?.getCurrentState().catch(() => null);
+    if (!active()) return true;
+    const quiet = !state || (state.paused && !state.loading);
+    if (!quiet) await player?.pause();
+    quietSince = quiet ? (quietSince ?? Date.now()) : null;
+    if (quietSince !== null && Date.now() - quietSince >= settleMs) return true;
+    await sleep(200);
+  }
+  return false;
+}
+
+/** The SDK jumps to the next episode after a failure: ignore it this long. */
+const FAILURE_HOLD_MS = 10_000;
+
+/**
+ * An episode failed to play here. The SDK skips to the next one, which may
+ * fail too, and so on: stop there and keep the episode, instead of taking
+ * every skip for a listened episode and emptying Up Next.
+ */
+function holdFailed(message: string) {
+  const np = usePlayer.getState().nowPlaying;
+  if (parked && Date.now() < parked.holdUntil) return;
+  toast(i18n.t('player.sdkError', { message }), { tone: 'error' });
+  if (np && !np.isLocal) return;
+  diag('player', 'failed, held', { ep: shortId(np?.uri) });
+  parked = { uri: null, holdUntil: Date.now() + FAILURE_HOLD_MS };
+  if (np) patchNowPlaying({ paused: true, positionMs: currentPosition(np) });
+  const holding = () => (parked?.holdUntil ?? 0) > Date.now();
+  void pauseHere(holding, { settleMs: 1_500, timeoutMs: 3_000 }).then(
+    (stopped) => {
+      // After a failure the SDK may play on, deaf to pause: start it afresh.
+      if (!stopped && holding()) void reconnectSdk();
+    },
+  );
 }
 
 // --- State ------------------------------------------------------------------
@@ -130,7 +244,12 @@ export function setNowPlaying(
   next: NowPlaying | null,
   source: 'sdk' | 'api' = 'api',
 ) {
-  if (archiveSyncing) return;
+  if (archiveSyncing || isParkedNoise(next) || isSilentLeftover(next)) return;
+  parked = null;
+  if (mutedVolume !== null) {
+    void player?.setVolume(mutedVolume);
+    mutedVolume = null;
+  }
   const prev = usePlayer.getState().nowPlaying;
   if (prev && prev.uri !== next?.uri) savePosition(prev, next?.updatedAt);
   if (next?.paused) savePosition(next);
@@ -232,7 +351,8 @@ export async function initPlayer() {
     diag('sdk', 'not ready', { device: shortDevice(device_id) });
     usePlayer.setState({ sdkStatus: 'loading' });
     // This browser left Spotify Connect: ask where playback is.
-    if (usePlayer.getState().nowPlaying?.isLocal) {
+    // (A parked episode isn't loaded anywhere: it stays where it was.)
+    if (usePlayer.getState().nowPlaying?.isLocal && !parked) {
       patchNowPlaying({ isLocal: false });
       schedulePoll(0);
     }
@@ -273,7 +393,23 @@ export async function initPlayer() {
   });
   instance.addListener('playback_error', (e) => {
     diag('sdk', 'playback error', { message: e.message });
-    toast(i18n.t('player.sdkError', { message: e.message }), { tone: 'error' });
+    // While completing an archived episode it only means a failed attempt.
+    if (!archiveSyncing) holdFailed(e.message);
+  });
+  instance.addListener('autoplay_failed', () => {
+    diag('sdk', 'autoplay failed', { archiveSyncing });
+    if (!archiveSyncing) return;
+    autoplayBlocked = true;
+    // Any tap lets audio start from then on.
+    document.addEventListener(
+      'click',
+      () => {
+        void player?.activateElement();
+        autoplayBlocked = false;
+        usePlayer.setState({ archiveIssue: null });
+      },
+      { once: true },
+    );
   });
 
   await instance.connect();
@@ -412,6 +548,49 @@ async function onLiveDevice(
 
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Moving to another device, Spotify first says nothing plays at all. */
+const MAX_EMPTY_POLLS = 3;
+let emptyPolls = 0;
+/**
+ * A transfer or a start of ours on another device that Spotify doesn't
+ * report yet: until it does, or for this long, it still tells the old state.
+ */
+const CONFIRM_MS = 10_000;
+let transferring: { deviceId?: string; uri?: string; until: number } | null =
+  null;
+/**
+ * A pause sent to another device. One that has just received the episode is
+ * still loading and may ignore it: it is sent again until it shows.
+ */
+const PAUSE_CONFIRM_MS = 6_000;
+let pausing: { uri: string; askedAt: number; until: number } | null = null;
+
+/** True while `next` still plays what was asked to pause (asks again). */
+function pauseIgnored(next: NowPlaying | null): boolean {
+  if (!pausing) return false;
+  const { uri, askedAt, until } = pausing;
+  if (
+    !next ||
+    next.paused ||
+    next.isLocal ||
+    next.uri !== uri ||
+    userActedAt !== askedAt ||
+    Date.now() > until
+  ) {
+    pausing = null;
+    return false;
+  }
+  diag('cmd', 'pause again', { device: shortDevice(next.deviceId) });
+  // Refused when it paused in the meantime.
+  void pausePlayback(next.deviceId ?? undefined).catch(() => undefined);
+  return true;
+}
+
+const confirmed = (next: NowPlaying | null) =>
+  !!next &&
+  (!transferring?.deviceId || next.deviceId === transferring.deviceId) &&
+  (!transferring?.uri || next.uri === transferring.uri);
+
 async function poll() {
   const { nowPlaying } = usePlayer.getState();
   // The SDK pushes local state while it plays, if it is still connected.
@@ -423,6 +602,19 @@ async function poll() {
     try {
       const state = await getPlaybackState();
       const next = fromApiState(state, usePlayer.getState().localDeviceId);
+      if (transferring && Date.now() < transferring.until) {
+        if (!confirmed(next)) return schedulePoll(1000);
+      } else if (
+        !next &&
+        usePlayer.getState().nowPlaying &&
+        emptyPolls < MAX_EMPTY_POLLS
+      ) {
+        emptyPolls++;
+        return schedulePoll(1500);
+      }
+      transferring = null;
+      if (next) emptyPolls = 0;
+      if (pauseIgnored(next)) return schedulePoll(1500);
       // Without SDK state, the API is the only truth (even about here).
       if (!next?.isLocal || !sdkState) setNowPlaying(next, 'api');
     } catch (error) {
@@ -671,8 +863,16 @@ async function startPosition(episode: Episode): Promise<number> {
   ]);
   const resume = (fresh ?? episode).resume_point;
   const saved = usePositions.getState().positions[episode.uri];
-  const remote = resume && !resume.fully_played ? resume.resume_position_ms : 0;
-  const position = resume?.fully_played ? 0 : Math.max(remote, saved?.ms ?? 0);
+  const remote = resume?.resume_position_ms ?? 0;
+  // Finished: Spotify goes back to 0, unless it is being listened to again.
+  // Where this app saw it may be from before it was finished elsewhere.
+  const furthest =
+    resume?.fully_played && !remote ? 0 : Math.max(remote, saved?.ms ?? 0);
+  const { duration_ms: durationMs } = fresh ?? episode;
+  const position =
+    resume?.fully_played && furthest > durationMs - END_MARGIN_MS
+      ? 0
+      : furthest;
   diag('queue', 'start position', {
     ep: shortId(episode.uri),
     fresh: !!fresh,
@@ -691,10 +891,12 @@ async function startUpNext(options: {
   /** Started by the user: a lost device makes it ask (see onLiveDevice). */
   interactive?: boolean;
 }) {
-  const playlistId = await ensureQueuePlaylist();
-  await queueSettled();
+  // From here on, so that no reload of ours slips in while it waits.
   starting++;
   try {
+    const playlistId = await ensureQueuePlaylist();
+    await queuePlayable();
+    unpark(options.uri);
     const order = (queueEpisodes() ?? []).map((ep) => ep.uri);
     expectedStart = options.uri;
     diag('queue', 'start up next', {
@@ -716,6 +918,9 @@ async function startUpNext(options: {
     );
     loadedOrder = order;
     queueDirty = false;
+    // Here the SDK tells at once.
+    if (options.deviceId !== usePlayer.getState().localDeviceId)
+      transferring = { uri: options.uri, until: Date.now() + CONFIRM_MS };
   } finally {
     starting--;
   }
@@ -752,7 +957,9 @@ function reconcileQueue() {
   const np = usePlayer.getState().nowPlaying;
   const episodes = queueEpisodes();
   if (archiveSyncing || !inUpNext(np) || !episodes) return;
-  if (starting) return scheduleReconcile();
+  // A start of the user on its way brings the new order along: reloading
+  // the episode it replaces would win over it.
+  if (starting || launching) return scheduleReconcile();
   const queue = episodes.map((ep) => ep.uri);
   // Already playing when the app opened: assume it loaded the current order.
   if (!loadedOrder) {
@@ -786,12 +993,13 @@ function scheduleReconcile() {
  * has after it, or reload the right episode with the new order.
  */
 function onUpNextTransition(prevUri: string) {
-  if (!queueDirty || starting) return;
+  if (!queueDirty || starting || launching) return;
   // The finished episode is being removed: wait for it.
   void queueSettled().then(() => {
     const np = usePlayer.getState().nowPlaying;
     const episodes = queueEpisodes();
-    if (archiveSyncing || starting || !inUpNext(np) || !episodes) return;
+    if (archiveSyncing || starting || launching || !inUpNext(np) || !episodes)
+      return;
     const queue = episodes.map((ep) => ep.uri);
     const wanted = upcoming(queue, prevUri)[0];
     if (!wanted) {
@@ -857,6 +1065,15 @@ export function playerDiagnostics() {
 
 /** Test hook: forget what the device loaded. */
 export function resetQueueSync() {
+  parked = null;
+  mutedVolume = null;
+  autoplayBlocked = false;
+  userActed = false;
+  userActedAt = 0;
+  archiveSyncing = false;
+  transferring = null;
+  pausing = null;
+  emptyPolls = 0;
   loadedOrder = null;
   queueDirty = false;
   starting = 0;
@@ -866,6 +1083,9 @@ export function resetQueueSync() {
 
 /** How long a start may take to show up as playing. */
 const LAUNCH_SETTLE_MS = 5_000;
+
+/** A start the device hasn't confirmed by then didn't work. */
+const START_CONFIRM_MS = 12_000;
 
 /** A start from the user not playing yet: nothing is loaded meanwhile. */
 let launching: Promise<void> | null = null;
@@ -938,6 +1158,17 @@ export function playAll(episodes: Episode[]): Promise<void> {
   });
 }
 
+/** Pauses, also when it has just started and is still loading. */
+async function pauseEpisode(sdk: Spotify.Player) {
+  const askedAt = userActedAt;
+  await sdk.pause();
+  // Until the user does something else.
+  void pauseHere(() => userActedAt === askedAt, {
+    settleMs: 1_000,
+    timeoutMs: 5_000,
+  });
+}
+
 export function togglePlay(): Promise<void> {
   userAction();
   void player?.activateElement();
@@ -951,6 +1182,7 @@ export function togglePlay(): Promise<void> {
     diag('cmd', 'toggle: nothing loaded', { head: shortId(head?.uri) });
     return head ? playEpisode(head) : Promise.resolve();
   }
+  if (parked && np.paused) return startParked(np);
   patchNowPlaying({ paused: !np.paused, positionMs: currentPosition(np) });
   // Up Next changed while paused: resume with the new order.
   if (np.paused && queueDirty && inUpNext(np)) {
@@ -959,10 +1191,17 @@ export function togglePlay(): Promise<void> {
   }
   return onTarget(np, np.paused ? 'resume' : 'pause', {
     // Not a toggle: a repeated command (lock screen) must not undo itself.
-    local: (sdk) => (np.paused ? sdk.resume() : sdk.pause()),
+    local: (sdk) => (np.paused ? sdk.resume() : pauseEpisode(sdk)),
     remote: (deviceId) =>
       guarded(async () => {
-        if (!np.paused) return pausePlayback(deviceId);
+        if (!np.paused) {
+          pausing = {
+            uri: np.uri,
+            askedAt: userActedAt,
+            until: Date.now() + PAUSE_CONFIRM_MS,
+          };
+          return pausePlayback(deviceId);
+        }
         const { uri } = np;
         const positionMs = currentPosition(np);
         const upNext = inUpNext(np);
@@ -981,12 +1220,60 @@ export function togglePlay(): Promise<void> {
   });
 }
 
+/**
+ * Plays the parked episode: its device has something else loaded (or
+ * nothing), so it is started again where it was, there.
+ */
+function startParked(np: NowPlaying): Promise<void> {
+  const { uri, contextUri, positionMs } = np;
+  const upNext =
+    inUpNext(np) && !!queueEpisodes()?.some((ep) => ep.uri === uri);
+  // Episodes started on their own get a made-up context, unusable later.
+  const context =
+    contextUri && !inUpNext(np) && !contextUri.startsWith('spotify:webapi:')
+      ? { contextUri, offsetUri: uri }
+      : { uris: [uri] };
+  diag('cmd', 'play parked', { ep: shortId(uri), local: np.isLocal, upNext });
+  patchNowPlaying({ paused: false });
+  // Failed, or the user dismissed the device prompt: still parked.
+  const revert = () => {
+    const now = usePlayer.getState().nowPlaying;
+    if (parked && now?.uri === uri && !now.paused)
+      patchNowPlaying({ paused: true, positionMs });
+  };
+  return launch(async () => {
+    try {
+      // This browser may be connecting again after a failure.
+      const deviceId = np.isLocal
+        ? await waitForThisBrowser()
+        : (np.deviceId ?? undefined);
+      if (!deviceId) throw new Error('no device');
+      if (upNext) {
+        await startUpNext({ deviceId, uri, positionMs, interactive: true });
+      } else {
+        unpark(uri);
+        await onLiveDevice(
+          deviceId,
+          (id) => startPlayback({ deviceId: id, ...context, positionMs }),
+          { interactive: true },
+        );
+      }
+      setTimeout(revert, START_CONFIRM_MS);
+    } catch (error) {
+      revert();
+      throw error;
+    }
+  });
+}
+
 export function seekTo(positionMs: number) {
   userAction();
   const np = usePlayer.getState().nowPlaying;
   if (!np) return Promise.resolve();
   const clamped = Math.max(0, Math.min(np.durationMs - 1000, positionMs));
   patchNowPlaying({ positionMs: clamped });
+  // Not loaded: it starts from there on the next play.
+  if (parked) return Promise.resolve();
   return onTarget(
     np,
     'seek',
@@ -1019,7 +1306,8 @@ export function next() {
   if (!np) return Promise.resolve();
   const skipped = np.uri;
   // With a stale order the device would skip to the wrong episode.
-  const following = queueDirty && inUpNext(np) ? nextInQueue(np.uri) : null;
+  const following =
+    (queueDirty || parked) && inUpNext(np) ? nextInQueue(np.uri) : null;
   if (following) {
     diag('cmd', 'next: restart order', {
       from: shortId(skipped),
@@ -1034,6 +1322,11 @@ export function next() {
       });
       await removeFromQueue(skipped, { silent: true });
     });
+  }
+  if (parked) {
+    // Nothing after it, and the player holds something else: just let go.
+    usePlayer.setState({ nowPlaying: null });
+    return removeFromQueue(skipped, { silent: true }).catch(() => undefined);
   }
   return guarded(async () => {
     await onTarget(np, 'next', {
@@ -1062,6 +1355,22 @@ export function transferTo(deviceId: string) {
   const np = usePlayer.getState().nowPlaying;
   const play = !!np && !np.paused;
   diag('cmd', 'transfer', { device: shortDevice(deviceId), play });
+  if (np && parked) {
+    // Not loaded anywhere: only choose where the next play starts it.
+    return guarded(async () => {
+      const { localDeviceId, localDeviceName } = usePlayer.getState();
+      const isLocal = deviceId === localDeviceId;
+      const device = isLocal
+        ? undefined
+        : (await getDevices()).find((d) => d.id === deviceId);
+      patchNowPlaying({
+        deviceId,
+        isLocal,
+        deviceName: isLocal ? localDeviceName : (device?.name ?? ''),
+        deviceType: device?.type,
+      });
+    });
+  }
   return guarded(async () => {
     // "This browser" may have lost its id in the background.
     const { localDeviceId } = usePlayer.getState();
@@ -1071,10 +1380,11 @@ export function transferTo(deviceId: string) {
         : deviceId;
     await onLiveDevice(
       target,
-      (id) =>
-        id
-          ? transferPlayback(id, play)
-          : Promise.reject(new Error('no device')),
+      async (id) => {
+        if (!id) throw new Error('no device');
+        await transferPlayback(id, play);
+        transferring = { deviceId: id, until: Date.now() + CONFIRM_MS };
+      },
       { interactive: true },
     );
   });
@@ -1126,6 +1436,9 @@ export async function switchToSpotify(playlistId: string) {
     });
     if (!device?.id) {
       toast(i18n.t('player.pressPlayInSpotify'));
+    } else if (parked) {
+      // This browser holds something else: there is nothing to hand over.
+      toast(i18n.t('player.pressPlayInSpotify'));
     } else if (device.id !== nowPlaying?.deviceId) {
       await transferPlayback(device.id, wasPlaying);
       toast(i18n.t('player.switchedTo', { name: device.name }));
@@ -1142,159 +1455,193 @@ export async function switchToSpotify(playlistId: string) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Resolves when the SDK reports `uri` ended (or moved on), or on timeout. */
-function waitForSdk(
-  done: (state: Spotify.PlaybackState, seen: boolean) => boolean,
-  uri: string,
-  timeoutMs: number,
-): Promise<void> {
-  return new Promise((resolve) => {
-    let seen = false;
-    const finish = () => {
-      clearTimeout(timer);
-      clearInterval(abortCheck);
-      player?.removeListener('player_state_changed', onState);
-      resolve();
-    };
-    const onState = (state: Spotify.PlaybackState | null) => {
-      if (!state) return;
-      if (state.track_window.current_track?.uri === uri) seen = true;
-      if (done(state, seen)) finish();
-    };
-    const timer = setTimeout(finish, timeoutMs);
-    const abortCheck = setInterval(() => userActed && finish(), 200);
-    player?.addListener('player_state_changed', onState);
-  });
+/** Some podcasts take up to ten seconds to load. */
+const TAIL_LOAD_MS = 25_000;
+const TAIL_PLAY_MS = TAIL_MS + 15_000;
+
+/**
+ * Follows `uri`, just started near its end, until the audio is over. The
+ * real audio can be longer than Spotify's `duration_ms` (inserted ads):
+ * only the loaded player knows, so it moves to the last seconds then.
+ */
+async function playToEnd(uri: string): Promise<boolean> {
+  const stopped = () => userActed || autoplayBlocked;
+  let deadline = Date.now() + TAIL_LOAD_MS;
+  let playing = false;
+  let moved = false;
+  while (!stopped() && Date.now() < deadline) {
+    await sleep(250);
+    const state = await player?.getCurrentState().catch(() => null);
+    const here = state?.track_window.current_track?.uri === uri;
+    if (playing) {
+      // Over: paused, or on to something else.
+      if (!state || !here || (state.paused && !state.loading)) return true;
+      continue;
+    }
+    if (!state || !here || state.paused || state.loading) continue;
+    if (!moved && state.duration - state.position > TAIL_MS + 1000) {
+      moved = true;
+      diag('archive', 'audio longer than declared', {
+        s: Math.round((state.duration - state.position) / 1000),
+      });
+      await player?.seek(state.duration - TAIL_MS);
+      continue;
+    }
+    playing = true;
+    deadline = Date.now() + TAIL_PLAY_MS;
+  }
+  return false;
 }
 
-export function archiveSyncDeps(): ArchiveSyncDeps {
+/** Playback paused on another device is left alone this long. */
+const REMOTE_PAUSE_MS = 10 * 60_000;
+/** A command of the user this recent may not show up on Spotify yet. */
+export const USER_COMMAND_MS = 10_000;
+
+export function archiveSyncDeps({ manual = false } = {}): ArchiveSyncDeps {
   const local = () => usePlayer.getState().localDeviceId;
   return {
     pending: () => Object.values(useArchiveStore.getState().pending),
     isIdle: async () => {
       const { sdkStatus, nowPlaying } = usePlayer.getState();
       if (!player || sdkStatus !== 'ready' || !local()) return false;
+      if (autoplayBlocked || launching || starting) return false;
+      if (!manual && Date.now() - userActedAt < USER_COMMAND_MS) return false;
       if (nowPlaying && !nowPlaying.paused) return false;
-      const state = await getPlaybackState().catch(() => undefined);
-      return !state?.is_playing;
+      let state;
+      try {
+        state = await getPlaybackState();
+      } catch {
+        return false;
+      }
+      if (state?.is_playing || userActed) return false;
+      // Just paused elsewhere: playing here would take it over.
+      return (
+        manual ||
+        !state?.item ||
+        state.device.id === local() ||
+        Date.now() - state.timestamp > REMOTE_PAUSE_MS
+      );
     },
-    alreadyDone: async (id) =>
-      !!(await getEpisode(id)).resume_point?.fully_played,
-    snapshot: () => {
-      const np = usePlayer.getState().nowPlaying;
-      return np
-        ? {
-            contextUri: np.contextUri,
-            uri: np.uri,
-            positionMs: currentPosition(np),
-          }
-        : null;
+    check: async (id) => {
+      const { resume_point, show } = await getEpisode(id);
+      return { done: !!resume_point?.fully_played, showId: show?.id };
     },
+    isUncountedShow: (showId) =>
+      (useArchiveStore.getState().uncountedShows[showId]?.length ?? 0) >=
+      MAX_UNCOUNTED_OF_SHOW,
     getVolume: async () => {
-      volumeBeforeSync = (await player?.getVolume()) ?? 1;
-      return volumeBeforeSync;
+      // Still muted by an interrupted sync: keep the real volume.
+      mutedVolume ??= (await player?.getVolume()) ?? 1;
+      return mutedVolume;
     },
     setVolume: async (volume) => {
+      if (volume > 0) mutedVolume = null;
       await player?.setVolume(volume);
     },
-    playSilently: (uri, positionMs) =>
-      startPlayback({ deviceId: local(), uris: [uri], positionMs }),
-    waitForEnd: (uri, timeoutMs) =>
-      waitForSdk(
-        (state, seen) =>
-          seen &&
-          (state.track_window.current_track?.uri !== uri ||
-            state.position >= state.duration - 500 ||
-            (state.paused && state.position === 0)),
-        uri,
-        timeoutMs,
-      ),
-    pause: async () => {
-      await player?.pause();
+    playSilently: async (uri, positionMs) => {
+      const play = () =>
+        startPlayback({ deviceId: local(), uris: [uri], positionMs });
+      try {
+        await play();
+      } catch (error) {
+        // Spotify dropped this browser: connect it again and try once more.
+        if (!(error instanceof SpotifyApiError && error.status === 404))
+          throw error;
+        if (!(await reconnectSdk()) || userActed) throw error;
+        await play();
+      }
     },
-    restore: async (snapshot) => {
-      await startPlayback({
-        deviceId: local(),
-        ...(snapshot.contextUri
-          ? { contextUri: snapshot.contextUri, offsetUri: snapshot.uri }
-          : { uris: [snapshot.uri] }),
-        positionMs: snapshot.positionMs,
-      });
-      await waitForSdk(
-        (state) => state.track_window.current_track?.uri === snapshot.uri,
-        snapshot.uri,
-        4000,
-      );
-      await player?.pause();
-      restoredHere = true;
+    playToEnd,
+    pause: async () => {
+      await pauseHere(() => !userActed);
     },
     verify: async (id) => {
       // Resume points take a moment to update server-side.
-      await sleep(2500);
-      return !!(await getEpisode(id)).resume_point?.fully_played;
+      for (const wait of [2500, 4000]) {
+        await sleep(wait);
+        if ((await getEpisode(id)).resume_point?.fully_played) return true;
+        if (userActed) break;
+      }
+      return false;
     },
+    isEpisodeError: (error) =>
+      error instanceof SpotifyApiError &&
+      (error.status === 400 || error.status === 403),
+    blocked: () => autoplayBlocked,
     markSynced: (id) => {
       useArchiveStore.getState().markSynced(id);
       void queryClient.invalidateQueries({ queryKey: libraryKeys.episodes() });
     },
-    markAttempt: (id) => {
-      useArchiveStore.getState().markAttempt(id);
-      const entry = useArchiveStore.getState().pending[id];
-      if (entry && entry.attempts >= MAX_ARCHIVE_ATTEMPTS) {
-        toast(i18n.t('archive.syncFailed', { name: entry.name }), {
-          tone: 'error',
-        });
-      }
-    },
+    markAttempt: (id, result) =>
+      useArchiveStore.getState().markAttempt(id, result),
+    markUncounted: (id) => useArchiveStore.getState().markUncounted(id),
     aborted: () => userActed,
-    setSyncing: (syncing) => {
-      diag('archive', syncing ? 'silent sync start' : 'silent sync end');
-      if (syncing) {
-        userActed = false;
-        restoredHere = false;
-        uiBeforeSync = usePlayer.getState().nowPlaying;
+    setSyncing: (episode) => {
+      diag('archive', episode ? 'silent sync start' : 'silent sync end', {
+        ep: shortId(episode?.uri),
+      });
+      if (episode) {
         archiveSyncing = true;
-      } else if (archiveSyncing) {
+        parked = { uri: episode.uri, holdUntil: 0 };
+        rememberSilent(episode.uri);
+      } else {
         archiveSyncing = false;
-        // Show what was loaded before, not the silently completed episode.
-        // The restore loaded it into this browser, even if it was elsewhere.
-        const { localDeviceId, localDeviceName } = usePlayer.getState();
-        usePlayer.setState({
-          nowPlaying: uiBeforeSync
-            ? {
-                ...uiBeforeSync,
-                ...(restoredHere &&
-                  localDeviceId && {
-                    deviceId: localDeviceId,
-                    deviceName: localDeviceName,
-                    isLocal: true,
-                  }),
-                paused: true,
-                updatedAt: Date.now(),
-              }
-            : null,
-        });
       }
-      usePlayer.setState({ archiveSyncing: syncing });
+      usePlayer.setState({
+        archiveSyncing: !!episode,
+        archiveSyncingId: episode?.id ?? null,
+      });
     },
   };
 }
 
 let archiveRun: Promise<void> | null = null;
 
-/** Completes pending archived episodes one by one while the player is idle. */
-export function runArchiveSync(): Promise<void> {
+/**
+ * Completes pending archived episodes one by one while the player is idle.
+ * `manual`: the user asked for it with a tap, so audio may start and what is
+ * paused on another device doesn't hold it.
+ */
+export function runArchiveSync({ manual = false } = {}): Promise<void> {
+  if (manual) {
+    void player?.activateElement();
+    autoplayBlocked = false;
+    usePlayer.setState({ archiveIssue: null });
+  }
   archiveRun ??= (async () => {
+    userActed = false;
+    const gaveUp: string[] = [];
     // Other open devices share the archive: don't all start at once.
-    await sleep(Math.random() * 3000);
+    if (!manual) await sleep(Math.random() * 3000);
+    const deps = archiveSyncDeps({ manual });
     for (;;) {
       if (document.hidden) break;
-      const result = await syncNextArchived(archiveSyncDeps());
+      const result = await syncNextArchived({
+        ...deps,
+        markAttempt: (id, attempt) => {
+          deps.markAttempt(id, attempt);
+          const entry = useArchiveStore.getState().pending[id];
+          if (entry && !entry.uncounted && isResting(entry))
+            gaveUp.push(entry.name);
+        },
+      });
       if (result !== 'idle' && result !== 'busy')
         diag('archive', 'silent sync', { result });
-      if (result !== 'synced' && result !== 'retry') break;
-      await sleep(1000);
+      if (result === 'blocked') usePlayer.setState({ archiveIssue: 'tap' });
+      else if (result === 'unavailable')
+        usePlayer.setState({ archiveIssue: 'unavailable' });
+      else if (result === 'synced') usePlayer.setState({ archiveIssue: null });
+      if (!['synced', 'retry', 'skipped'].includes(result)) break;
+      await sleep(result === 'skipped' ? 100 : 1000);
     }
+    if (gaveUp.length)
+      toast(
+        gaveUp.length === 1
+          ? i18n.t('archive.syncFailed', { name: gaveUp[0] })
+          : i18n.t('archive.syncFailedMany', { count: gaveUp.length }),
+        { tone: 'error' },
+      );
   })().finally(() => {
     archiveRun = null;
   });

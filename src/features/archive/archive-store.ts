@@ -3,8 +3,10 @@ import { persist } from 'zustand/middleware';
 import { useAuth } from '../../lib/spotify/auth';
 import type { SimplifiedEpisode } from '../../lib/spotify/types';
 
-/** Max automatic attempts before asking the user to retry. */
+/** Automatic attempts in a row before giving the episode a rest. */
 export const MAX_ARCHIVE_ATTEMPTS = 3;
+/** Then it is tried again after this long, without the user asking. */
+export const ARCHIVE_RETRY_MS = 24 * 60 * 60 * 1000;
 
 export interface PendingArchive {
   id: string;
@@ -14,9 +16,31 @@ export interface PendingArchive {
   archivedAt: number;
   /** Attempts made on this device. */
   attempts: number;
+  /** When this device last tried (missing: before this was recorded). */
+  attemptedAt?: number;
+  /** Attempts that played to the very end without Spotify counting them. */
+  ended?: number;
+  /**
+   * Spotify doesn't record listening to this one from a browser (it happens
+   * with whole podcasts): it stays archived in Spoticast only.
+   */
+  uncounted?: true;
   /** When it was written to the archive playlist; null: not yet. */
   sharedAt: number | null;
 }
+
+/** Out of attempts and still resting. */
+export const isResting = (entry: PendingArchive, now = Date.now()) =>
+  entry.attempts >= MAX_ARCHIVE_ATTEMPTS &&
+  now - (entry.attemptedAt ?? 0) < ARCHIVE_RETRY_MS;
+
+export const canAttempt = (entry: PendingArchive, now = Date.now()) =>
+  !entry.uncounted && !isResting(entry, now);
+
+/** Full plays Spotify ignored before leaving an episode alone. */
+export const MAX_ENDED = 2;
+/** Episodes of a show ignored before leaving the whole show alone. */
+export const MAX_UNCOUNTED_OF_SHOW = 2;
 
 /** An episode found in the archive playlist on Spotify. */
 export interface RemoteArchive {
@@ -39,16 +63,26 @@ interface ArchiveState {
   removed: Record<string, string>;
   /** Completed on Spotify but restored by the user (local override). */
   restored: Record<string, true>;
+  /** Uncounted episodes by show id, seen by this device. */
+  uncountedShows: Record<string, string[]>;
   /** The archive playlist on Spotify. */
   playlistId: string | null;
   archive: (episode: SimplifiedEpisode) => void;
   restore: (episode: SimplifiedEpisode) => void;
   markSynced: (id: string) => void;
-  markAttempt: (id: string) => void;
+  /** `ended`: it played to the end, and Spotify still doesn't count it. */
+  markAttempt: (
+    id: string,
+    result?: { ended: boolean; showId?: string },
+  ) => void;
+  /** Of a show Spotify doesn't count: don't even try. */
+  markUncounted: (id: string) => void;
   retryFailed: () => void;
+  /** Gives the uncounted ones another chance. */
+  retryUncounted: () => void;
   setPlaylistId: (playlistId: string | null) => void;
-  /** These additions reached the playlist. */
-  markShared: (ids: string[]) => void;
+  /** These additions (uri by id) reached the playlist. */
+  markShared: (added: Record<string, string>) => void;
   /** These removals reached the playlist. */
   clearRemoved: (ids: string[]) => void;
   /**
@@ -80,6 +114,7 @@ export const useArchiveStore = create<ArchiveState>()(
       pending: {},
       removed: {},
       restored: {},
+      uncountedShows: {},
       playlistId: null,
       archive: (episode) =>
         set((s) => {
@@ -117,16 +152,45 @@ export const useArchiveStore = create<ArchiveState>()(
           }),
         })),
       markSynced: (id) => set((s) => leave(s, id)),
-      markAttempt: (id) =>
+      markAttempt: (id, { ended = false, showId } = { ended: false }) =>
+        set((s) => {
+          const entry = s.pending[id];
+          if (!entry) return s;
+          const endedCount = (entry.ended ?? 0) + (ended ? 1 : 0);
+          const uncounted = endedCount >= MAX_ENDED;
+          const seen = (showId && s.uncountedShows[showId]) || [];
+          return {
+            pending: {
+              ...s.pending,
+              [id]: {
+                ...entry,
+                // A new round after the rest starts counting again.
+                attempts:
+                  entry.attempts >= MAX_ARCHIVE_ATTEMPTS
+                    ? 1
+                    : entry.attempts + 1,
+                attemptedAt: Date.now(),
+                ...(endedCount && { ended: endedCount }),
+                ...(uncounted && { uncounted }),
+              },
+            },
+            ...(uncounted &&
+              showId &&
+              !seen.includes(id) && {
+                uncountedShows: {
+                  ...s.uncountedShows,
+                  [showId]: [...seen, id],
+                },
+              }),
+          };
+        }),
+      markUncounted: (id) =>
         set((s) =>
           s.pending[id]
             ? {
                 pending: {
                   ...s.pending,
-                  [id]: {
-                    ...s.pending[id],
-                    attempts: s.pending[id].attempts + 1,
-                  },
+                  [id]: { ...s.pending[id], uncounted: true },
                 },
               }
             : s,
@@ -140,14 +204,29 @@ export const useArchiveStore = create<ArchiveState>()(
             ]),
           ),
         })),
+      retryUncounted: () =>
+        set((s) => ({
+          uncountedShows: {},
+          pending: Object.fromEntries(
+            Object.entries(s.pending).map(([id, p]) => {
+              if (!p.uncounted) return [id, p];
+              const { uncounted: _uncounted, ended: _ended, ...entry } = p;
+              return [id, { ...entry, attempts: 0 }];
+            }),
+          ),
+        })),
       setPlaylistId: (playlistId) => set({ playlistId }),
-      markShared: (ids) =>
+      markShared: (added) =>
         set((s) => {
           const pending = { ...s.pending };
+          const removed = { ...s.removed };
           const now = Date.now();
-          for (const id of ids)
+          for (const [id, uri] of Object.entries(added))
             if (pending[id]) pending[id] = { ...pending[id], sharedAt: now };
-          return { pending };
+            // Undone while the write was on its way: take it out again, or
+            // the next read would bring the episode back.
+            else removed[id] = uri;
+          return { pending, removed };
         }),
       clearRemoved: (ids) =>
         set((s) => {
@@ -214,6 +293,7 @@ useAuth.subscribe((state, prev) => {
       pending: {},
       removed: {},
       restored: {},
+      uncountedShows: {},
       playlistId: null,
     });
 });

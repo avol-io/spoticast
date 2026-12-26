@@ -9,12 +9,16 @@ import {
   insertIntoQueue,
   moveToHead,
   prependToQueue,
+  pruneFinishedFromQueue,
   removeManyFromQueue,
   queueKey,
   removeFromQueue,
   resetQueuePlaylistCache,
   type QueueData,
 } from './queue';
+import { resetResumePoints } from '../../lib/spotify/resume-points';
+import type { NowPlaying } from '../player/playback';
+import { usePlayer } from '../player/player-store';
 import { useArchiveStore } from '../archive/archive-store';
 import { useQueueStore } from './queue-store';
 
@@ -161,6 +165,84 @@ describe('queue', () => {
     await moveInQueue(0, 2);
     expect(reorder).toHaveBeenCalledWith('pl', 0, 3);
     expect(uris()).toEqual(['b', 'c', 'a']);
+  });
+});
+
+describe('Up Next against Spotify', () => {
+  const played = (id: string, resume_position_ms = 0) =>
+    ({
+      ...ep(id),
+      resume_point: { fully_played: true, resume_position_ms },
+    }) as Episode;
+  const onSpotify = (...ids: string[]) =>
+    vi.spyOn(endpoints, 'getPlaylistItems').mockResolvedValue(
+      ids.map((id) => ({
+        added_at: '2026-01-01T00:00:00Z',
+        is_local: false,
+        item: ep(id),
+      })),
+    );
+
+  beforeEach(() => {
+    resetQueuePlaylistCache();
+    resetResumePoints();
+    useQueueStore.setState({ playlistId: 'pl', userId: 'me', kept: [] });
+    vi.spyOn(endpoints, 'libraryContains').mockResolvedValue([true]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    queryClient.clear();
+    usePlayer.setState({ nowPlaying: null });
+  });
+
+  it('drops finished episodes although playlists do not tell', async () => {
+    onSpotify('done', 'again', 'playing', 'new');
+    vi.spyOn(endpoints, 'getEpisode').mockImplementation(async (id) =>
+      id === 'new' ? ep(id) : played(id, id === 'again' ? 90_000 : 0),
+    );
+    usePlayer.setState({
+      nowPlaying: { uri: 'spotify:episode:playing' } as NowPlaying,
+    });
+    const remove = vi
+      .spyOn(endpoints, 'removePlaylistItems')
+      .mockResolvedValue({ snapshot_id: 's' });
+    await pruneFinishedFromQueue();
+    expect(remove).toHaveBeenCalledWith('pl', ['spotify:episode:done']);
+    expect(uris()).toEqual(['again', 'playing', 'new']);
+  });
+
+  it('keeps a finished episode queued on purpose, until it leaves', async () => {
+    onSpotify('a');
+    vi.spyOn(endpoints, 'addPlaylistItems').mockResolvedValue({
+      snapshot_id: 's',
+    });
+    const remove = vi
+      .spyOn(endpoints, 'removePlaylistItems')
+      .mockResolvedValue({ snapshot_id: 's' });
+    vi.spyOn(endpoints, 'getEpisode').mockImplementation(async (id) =>
+      id === 'done' ? played(id) : ep(id),
+    );
+    await addToQueue(played('done'), 'last');
+    await pruneFinishedFromQueue();
+    expect(remove).not.toHaveBeenCalled();
+    await removeFromQueue('spotify:episode:done');
+    expect(useQueueStore.getState().kept).toEqual([]);
+  });
+
+  it('reads Up Next again before moving episodes of an old copy', async () => {
+    queryClient.setQueryData<QueueData>(
+      queueKey,
+      { episodes: [ep('gone'), ep('a'), ep('b')], otherCount: 0 },
+      { updatedAt: Date.now() - 3_600_000 },
+    );
+    onSpotify('a', 'b');
+    const reorder = vi
+      .spyOn(endpoints, 'reorderPlaylistItem')
+      .mockResolvedValue({ snapshot_id: 's' });
+    await moveToHead(ep('b'));
+    expect(reorder).toHaveBeenCalledWith('pl', 1, 0);
+    expect(uris()).toEqual(['b', 'a']);
   });
 });
 

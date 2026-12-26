@@ -6,7 +6,7 @@ Spoticast is a client for your **Spotify podcasts**. It is an installable PWA, d
 
 - **Library**: a grid or list of the podcasts you follow. Badges count the episodes you haven't listened to yet. Sort by latest episode, by name, or in your own drag-and-drop order.
 - **Podcast detail**: the cover morphs into the page (View Transition API) and the page takes its colors from the cover. Episodes are split into "To listen" and "Archived" tabs.
-- **Archive**: archived = completed on Spotify, or archived in the app. Spotify has no API to mark an episode as played. Instead, when nothing is playing, Spoticast silently plays the last seconds of each archived episode in the browser at volume 0, then restores what you were listening to.
+- **Archive**: archived = completed on Spotify, or archived in the app. Spotify has no API to mark an episode as played. Instead, when nothing is playing, Spoticast silently plays the last seconds of each archived episode in the browser at volume 0; what you had paused stays ready to resume. Settings lists the episodes still waiting.
 - **Filters**: each podcast has its own filter (duration, last N days, listening status, text), saved in the browser, plus reusable presets. **Smart filters** list episodes across your podcasts. Each one can optionally mirror into a `Spoticast - <name>` playlist on Spotify, rebuilt every time the app starts.
 - **Up Next**: the queue is a private Spotify playlist called `Spoticast`. You can play next, play last, remove and reorder. Finished, archived or skipped episodes leave the queue, and the queue syncs across devices.
 - **Player**: plays in the browser (Web Playback SDK) or controls your other devices through Spotify Connect. There's a mini player and a full-screen player with configurable skips, plus lock-screen controls (Media Session). Video podcasts open in the Spotify embed. "Continue in Spotify" hands playback over to the Spotify app.
@@ -120,6 +120,16 @@ Notes:
 - Run the **charts** workflow once by hand after the first deploy. Until then, the empty search shows "charts not available".
 - A tab still open on an older version reloads itself if one of its pages no longer exists after a deploy.
 
+## Tests on the real player
+
+`npm run e2e` runs the app in Chromium with the real Spotify player and your account (Premium, app in `.env`). It is only for your machine: CI never runs it.
+
+- **First run:** it prints an address to open and waits for you to accept on Spotify, then the tests start. If the last page doesn't load, paste its address in the terminal. The login is saved in `e2e/.state/` (ignored by git) and reused; `npm run e2e:logout` deletes it. The dev server must be stopped for the login, which needs port 4200.
+- **What they touch:** two private playlists created for the run and deleted at the end, and the episodes of one podcast (`E2E_SHOW_ID`). Those episodes may end up as played. `e2e/guard.mjs` refuses any other write, and the app doesn't see your own playlists.
+- **Before starting:** pause Spotify and close other Spoticast tabs. The suite stops if something is playing.
+- **Another device:** set `E2E_DEVICE` to the name of a Spotify Connect device that is open, e.g. `E2E_DEVICE="Web Player (Safari)" npm run e2e`. Otherwise that test is skipped.
+- **A single test:** `npm run e2e -- -g "undoes"`.
+
 ## Project structure
 
 Spoticast is an Nx standalone workspace (React 19, Vite, Tailwind CSS v4, React Router, TanStack Query, zustand, Vitest, Storybook). See [CLAUDE.md](CLAUDE.md) for the architecture and conventions.
@@ -129,5 +139,6 @@ src/app/        shell (navigation, banners), router, shared UI
 src/features/   home, podcast, player, queue, archive, filters, search, settings, auth
 src/lib/        Spotify client and auth, filter engine, charts, persisted stores
 scripts/        fetch-charts.mjs (used by the charts workflow)
+e2e/            tests on the real Spotify player (npm run e2e)
 .github/        ci, deploy and charts workflows
 ```

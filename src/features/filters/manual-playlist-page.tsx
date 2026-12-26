@@ -16,6 +16,7 @@ import Menu from '../../app/ui/menu';
 import PageHeader from '../../app/ui/page-header';
 import SpotifyIcon from '../../app/ui/spotify-icon';
 import { isVideoShow } from '../../lib/episodes';
+import { useResumePoints } from '../../lib/spotify/resume-points';
 import type { Episode } from '../../lib/spotify/types';
 import { toast } from '../../lib/storage/toasts';
 import EpisodeActions from '../player/episode-actions';
@@ -38,7 +39,7 @@ function ManualPlaylistView({ playlist }: { playlist: ManualPlaylist }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const items = useManualPlaylistEpisodes(playlist.id);
-  const episodes = items.data ?? none;
+  const episodes = useResumePoints(items.data ?? none);
   const loading = items.isPending;
   const [renaming, setRenaming] = useState(false);
   const kind = useMemo(() => ({ playlist }), [playlist]);

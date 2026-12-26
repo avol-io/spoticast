@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArchiveRestore,
   ListEnd,
   ListMinus,
   ListPlus,
@@ -10,7 +11,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconButton from '../../app/ui/icon-button';
 import { toast } from '../../lib/storage/toasts';
-import { archiveEpisodes } from '../archive/use-archive';
+import { archiveEpisodes, restoreEpisodes } from '../archive/use-archive';
 import { openAddToPlaylist } from '../filters/add-to-playlist-sheet';
 import { removeFromManualPlaylist } from '../filters/manual-playlists';
 import { usePlayer } from '../player/player-store';
@@ -138,12 +139,21 @@ export function SelectionBar() {
           disabled={none}
           onClick={() => run(() => openAddToPlaylist(chosen))}
         />
-        <Action
-          icon={<Archive />}
-          label={t('selection.archive')}
-          disabled={none}
-          onClick={() => run(() => archiveEpisodes(chosen))}
-        />
+        {kind === 'archive' ? (
+          <Action
+            icon={<ArchiveRestore />}
+            label={t('archive.restore')}
+            disabled={none}
+            onClick={() => run(() => restoreEpisodes(chosen))}
+          />
+        ) : (
+          <Action
+            icon={<Archive />}
+            label={t('selection.archive')}
+            disabled={none}
+            onClick={() => run(() => archiveEpisodes(chosen))}
+          />
+        )}
       </div>
     </div>
   );

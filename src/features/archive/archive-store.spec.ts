@@ -70,6 +70,23 @@ describe('archive store', () => {
     expect(useArchiveStore.getState().pending).toEqual({});
   });
 
+  it('gives up on episodes played to the end that Spotify ignores', () => {
+    const { archive, markAttempt, retryUncounted } = useArchiveStore.getState();
+    archive(ep('a'));
+    markAttempt('a', { ended: false, showId: 's' });
+    markAttempt('a', { ended: true, showId: 's' });
+    expect(useArchiveStore.getState().pending.a.uncounted).toBeUndefined();
+    markAttempt('a', { ended: true, showId: 's' });
+    expect(useArchiveStore.getState()).toMatchObject({
+      pending: { a: { uncounted: true } },
+      uncountedShows: { s: ['a'] },
+    });
+    retryUncounted();
+    expect(useArchiveStore.getState().pending.a).toMatchObject({ attempts: 0 });
+    expect(useArchiveStore.getState().pending.a.uncounted).toBeUndefined();
+    expect(useArchiveStore.getState().uncountedShows).toEqual({});
+  });
+
   describe('sharing through the playlist', () => {
     const remote = (id: string, done = false): RemoteArchive => ({
       id,

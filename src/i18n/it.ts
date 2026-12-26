@@ -332,7 +332,7 @@ export const it: Dictionary = {
       'Archiviato: in attesa di essere segnato come ascoltato su Spotify',
     restoredHint: 'Ripristinato qui: per Spotify risulta ancora ascoltato',
     syncFailed:
-      'Spotify non ha segnato “{{name}}” come ascoltato. Puoi riprovare dalle Impostazioni.',
+      'Spotify non ha segnato “{{name}}” come ascoltato. Spoticast riproverà domani, oppure puoi riprovare dalle Impostazioni.',
     settingsTitle: 'Archivio',
     syncHint:
       'Quando non stai ascoltando nulla, Spoticast segna come ascoltati su Spotify gli episodi archiviati riproducendone in silenzio gli ultimi secondi in questo browser. L’archivio è condiviso tramite la playlist privata “Spoticast · Archivio”, quindi può farlo qualsiasi tuo dispositivo con Spoticast aperto.',
@@ -344,6 +344,46 @@ export const it: Dictionary = {
     allSynced: 'Tutto sincronizzato con Spotify',
     retry: 'Riprova ora',
     syncing: "Sincronizzazione dell'archivio…",
+    restoredMany_one: '{{count}} episodio ripristinato',
+    restoredMany_other: '{{count}} episodi ripristinati',
+    syncFailedMany_one:
+      'Spotify non ha segnato {{count}} episodio come ascoltato. Spoticast riproverà domani.',
+    syncFailedMany_other:
+      'Spotify non ha segnato {{count}} episodi come ascoltati. Spoticast riproverà domani.',
+    pageTitle: 'Episodi in attesa di archiviazione',
+    uncountedTitle_one: '{{count}} episodio archiviato solo in Spoticast',
+    uncountedTitle_other: '{{count}} episodi archiviati solo in Spoticast',
+    uncountedHint:
+      'Spotify non registra l’ascolto di questi podcast da un browser, quindi continuerà a mostrarli come non ascoltati. In Spoticast sono archiviati su tutti i tuoi dispositivi e non devi fare altro.',
+    retryUncounted: 'Riprova',
+    pageTitleShort: 'Da archiviare',
+    pageHint:
+      'In Spoticast questi episodi sono già archiviati; Spotify deve ancora segnarli come ascoltati. Ognuno richiede circa dieci secondi: tieni Spoticast aperto sullo schermo senza riprodurre nulla. Ripristina quelli che vuoi ascoltare.',
+    pageEmptyHint:
+      'Gli episodi archiviati restano qui finché Spotify non li segna come ascoltati.',
+    syncNow: 'Archivia ora',
+    stateRunning_one: 'Archiviazione in corso: manca {{count}} episodio.',
+    stateRunning_other: 'Archiviazione in corso: mancano {{count}} episodi.',
+    statePlaying:
+      'In attesa: inizia quando metti in pausa quello che stai ascoltando.',
+    stateNoPlayer:
+      'Questo browser non può riprodurre Spotify, quindi non può completarli. Apri Spoticast su un altro dispositivo.',
+    stateConnecting: 'Collegamento di questo browser a Spotify…',
+    stateTap:
+      'Il browser chiede un tocco prima di riprodurre audio: tocca “Archivia ora”.',
+    stateUnavailable:
+      'Al momento questo browser non raggiunge Spotify. Riprova da solo.',
+    stateResting:
+      'Spotify non li ha accettati. Spoticast riprova dopo un giorno, o subito se tocchi “Archivia ora”.',
+    stateSoon: 'Non stai ascoltando nulla: inizia tra pochi secondi.',
+    entryWaiting: 'In attesa',
+    entryRunning: 'Archiviazione in corso…',
+    entryRetrying_one: 'In attesa, {{count}} tentativo fallito',
+    entryRetrying_other: 'In attesa, {{count}} tentativi falliti',
+    entryFailed_one:
+      'Non riuscito dopo {{count}} tentativo: il prossimo tra un giorno',
+    entryFailed_other:
+      'Non riuscito dopo {{count}} tentativi: il prossimo tra un giorno',
   },
   filters: {
     title: 'Filtri',

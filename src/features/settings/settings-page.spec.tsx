@@ -82,6 +82,7 @@ describe('SettingsPage', () => {
           durationMs: 1,
           archivedAt: 0,
           attempts: 3,
+          attemptedAt: Date.now(),
           sharedAt: null,
         },
         b: {
@@ -101,7 +102,10 @@ describe('SettingsPage', () => {
     expect(screen.getByText(/1 could not be synced/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retry now' }));
     expect(useArchiveStore.getState().pending.a.attempts).toBe(0);
-    expect(run).toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith({ manual: true });
+    expect(
+      screen.getByRole('link', { name: /Episodes waiting to be archived/ }),
+    ).toHaveAttribute('href', '/settings/archive');
     useArchiveStore.setState({ pending: {} });
   });
 

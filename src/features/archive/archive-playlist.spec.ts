@@ -102,6 +102,33 @@ describe('archive playlist', () => {
     expect(state.pending.a.sharedAt).not.toBeNull();
   });
 
+  it('takes out again what was undone while it was being written', async () => {
+    let written: () => void = () => undefined;
+    vi.spyOn(endpoints, 'addPlaylistItems').mockReturnValue(
+      new Promise((resolve) => {
+        written = () => resolve({ snapshot_id: 's' });
+      }),
+    );
+    const remove = vi
+      .spyOn(endpoints, 'removePlaylistItems')
+      .mockResolvedValue({ snapshot_id: 's' });
+    const { archive, restore } = useArchiveStore.getState();
+    archive(ep('a') as SimplifiedEpisode);
+    const flushing = flushArchive();
+    await vi.waitFor(() =>
+      expect(endpoints.addPlaylistItems).toHaveBeenCalled(),
+    );
+    restore(ep('a') as SimplifiedEpisode);
+    written();
+    await flushing;
+    await flushArchive();
+    expect(remove).toHaveBeenCalledWith('arc', ['spotify:episode:a']);
+    expect(useArchiveStore.getState()).toMatchObject({
+      pending: {},
+      removed: {},
+    });
+  });
+
   it('keeps unsent changes when Spotify is out of reach', async () => {
     vi.spyOn(endpoints, 'addPlaylistItems').mockRejectedValue(
       new Error('offline'),

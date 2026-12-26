@@ -35,6 +35,21 @@ export function restoreEpisode(episode: SimplifiedEpisode) {
   toast(i18n.t('archive.restoredToast', { name: episode.name }));
 }
 
+/** Restores several episodes at once, with a single undo. */
+export function restoreEpisodes(episodes: SimplifiedEpisode[]) {
+  if (episodes.length === 0) return;
+  for (const episode of episodes) useArchiveStore.getState().restore(episode);
+  toast(i18n.t('archive.restoredMany', { count: episodes.length }), {
+    action: {
+      label: i18n.t('archive.undo'),
+      run: () => {
+        for (const episode of episodes)
+          useArchiveStore.getState().archive(episode);
+      },
+    },
+  });
+}
+
 /** Archives an episode: it leaves Up Next and gets completed on Spotify later. */
 export function archiveEpisode(episode: SimplifiedEpisode) {
   useArchiveStore.getState().archive(episode);

@@ -5,6 +5,7 @@ import { SpotifyApiError } from '../../lib/spotify/client';
 import {
   addPlaylistItems,
   createPlaylist,
+  getEpisode,
   getMe,
   getMyPlaylists,
   getPlaylistItems,
@@ -99,7 +100,9 @@ async function flushNow(): Promise<void> {
       id,
       additions.map((p) => p.uri),
     );
-    markShared(additions.map((p) => p.id));
+    // Logged out meanwhile: another account must not inherit these.
+    if (useArchiveStore.getState().playlistId === id)
+      markShared(Object.fromEntries(additions.map((p) => [p.id, p.uri])));
   }
 }
 
@@ -135,6 +138,23 @@ export function syncArchive(): Promise<void> {
     // Episodes Spotify already completed leave the playlist now.
     await flushNow();
   });
+}
+
+/** The pending episodes in full, for the list in the settings. */
+export async function loadArchiveEpisodes(): Promise<Episode[]> {
+  const items = await getPlaylistItems(await ensureArchivePlaylist());
+  const episodes = new Map<string, Episode>();
+  for (const { item } of items)
+    if (item?.type === 'episode') episodes.set(item.id, item);
+  // Archived here and not written to the playlist yet.
+  const missing = Object.keys(useArchiveStore.getState().pending)
+    .filter((id) => !episodes.has(id))
+    .slice(0, 20);
+  for (const episode of await Promise.all(
+    missing.map((id) => getEpisode(id).catch(() => null)),
+  ))
+    if (episode) episodes.set(episode.id, episode);
+  return [...episodes.values()];
 }
 
 let flushTimer: ReturnType<typeof setTimeout> | undefined;

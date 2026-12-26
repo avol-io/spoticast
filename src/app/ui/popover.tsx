@@ -72,19 +72,24 @@ export function Popover({
     const onPointer = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Only this panel: a dialog around it must stay open.
+      e.stopPropagation();
+      setOpen(false);
+    };
     // The panel is fixed: scrolling the page would leave it behind.
     const onScroll = (e: Event) => {
       if (!panelRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onResize = () => setOpen(false);
     document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     document.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
@@ -95,22 +100,30 @@ export function Popover({
     const anchor = rootRef.current;
     if (!open || !panel || !anchor) return;
     if (supportsPopover) panel.showPopover();
-    const a = anchor.getBoundingClientRect();
-    const p = panel.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const left =
-      align === 'end'
-        ? a.right - p.width
-        : align === 'center'
-          ? a.left + (a.width - p.width) / 2
-          : a.left;
-    const top = upwards ? a.top - GAP - p.height : a.bottom + GAP / 2;
-    setPosition({
-      left: Math.max(GAP, Math.min(left, vw - p.width - GAP)),
-      top: Math.max(GAP, Math.min(top, vh - p.height - GAP)),
-    });
+    const place = () => {
+      const a = anchor.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const left =
+        align === 'end'
+          ? a.right - p.width
+          : align === 'center'
+            ? a.left + (a.width - p.width) / 2
+            : a.left;
+      const top = upwards ? a.top - GAP - p.height : a.bottom + GAP / 2;
+      setPosition({
+        left: Math.max(GAP, Math.min(left, vw - p.width - GAP)),
+        top: Math.max(GAP, Math.min(top, vh - p.height - GAP)),
+      });
+    };
+    place();
+    // The content may arrive later (the device list): keep it on screen.
+    const resized =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    resized?.observe(panel);
     return () => {
+      resized?.disconnect();
       if (supportsPopover && panel.matches(':popover-open'))
         panel.hidePopover();
       setPosition({ visibility: 'hidden' });
@@ -146,7 +159,7 @@ export function Popover({
             bottom: 'auto',
             ...position,
           }}
-          className={`z-50 overflow-hidden rounded-2xl border border-border bg-surface-2 shadow-2xl ${className}`}
+          className={`z-50 max-h-[calc(100dvh-1rem)] overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-surface-2 shadow-2xl ${className}`}
         >
           {typeof children === 'function' ? children(close) : children}
         </div>

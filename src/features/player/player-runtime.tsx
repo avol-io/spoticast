@@ -5,6 +5,7 @@ import { syncArchive } from '../archive/archive-playlist';
 import { useArchiveStore } from '../archive/archive-store';
 import { ensureQueuePlaylist, pruneFinishedFromQueue } from '../queue/queue';
 import {
+  USER_COMMAND_MS,
   initPlayer,
   next,
   pause,
@@ -94,14 +95,17 @@ function useMediaSession() {
  * 30 seconds as a fallback.
  */
 function useArchiveSync() {
-  const pendingCount = useArchiveStore((s) => Object.keys(s.pending).length);
+  const pendingCount = useArchiveStore(
+    (s) => Object.values(s.pending).filter((p) => !p.uncounted).length,
+  );
   const sdkReady = usePlayer((s) => s.sdkStatus === 'ready');
   const paused = usePlayer((s) => s.nowPlaying?.paused ?? true);
 
   useEffect(() => {
     if (!pendingCount || !sdkReady || !paused) return;
-    // Give a just-paused player a moment, in case the user resumes.
-    const soon = setTimeout(() => void runArchiveSync(), 5000);
+    // Give a just-paused player a moment, in case the user resumes: a sync
+    // this soon after a command would only find the player busy.
+    const soon = setTimeout(() => void runArchiveSync(), USER_COMMAND_MS + 500);
     const fallback = setInterval(() => void runArchiveSync(), 30_000);
     return () => {
       clearTimeout(soon);

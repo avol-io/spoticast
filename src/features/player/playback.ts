@@ -107,7 +107,7 @@ export function currentPosition(np: NowPlaying, now = Date.now()): number {
 }
 
 /** How close to the end playback must get to count as finished. */
-const END_MARGIN_MS = 30_000;
+export const END_MARGIN_MS = 30_000;
 
 /**
  * Returns the URI of the episode that just finished, comparing two

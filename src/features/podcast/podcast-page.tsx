@@ -192,14 +192,16 @@ export function PodcastPage() {
                     role="tab"
                     aria-selected={tab === value}
                     onClick={() => setTab(value)}
-                    className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+                    className={`shrink-0 rounded-full px-2 py-2 text-[13px] sm:text-sm sm:px-4 font-semibold whitespace-nowrap transition-colors ${
                       tab === value
                         ? 'bg-fg text-bg'
                         : 'text-fg-muted hover:bg-surface-2'
                     }`}
                   >
                     {label}
-                    <span className="ml-1.5 tabular-nums opacity-60">
+                    <span
+                      className={`ml-1.5 tabular-nums opacity-60 ${tab === value ? '' : 'max-sm:sr-only'}`}
+                    >
                       {count}
                       {hasNextPage ? '+' : ''}
                     </span>

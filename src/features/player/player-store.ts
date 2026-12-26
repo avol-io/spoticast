@@ -24,6 +24,10 @@ interface PlayerState {
   video: VideoRequest | null;
   /** An archived episode is being completed silently on this browser. */
   archiveSyncing: boolean;
+  /** Which one (its id). */
+  archiveSyncingId: string | null;
+  /** Why the last archive sync had to stop, until one goes through. */
+  archiveIssue: 'tap' | 'unavailable' | null;
   /** A start is waiting for the user to pick a device (the usual one isn't available). */
   devicePrompt: boolean;
   setFullPlayerOpen: (open: boolean) => void;
@@ -37,6 +41,8 @@ export const usePlayer = create<PlayerState>()((set) => ({
   fullPlayerOpen: false,
   video: null,
   archiveSyncing: false,
+  archiveSyncingId: null,
+  archiveIssue: null,
   devicePrompt: false,
   setFullPlayerOpen: (fullPlayerOpen) => set({ fullPlayerOpen }),
   setVideo: (video) => set({ video }),

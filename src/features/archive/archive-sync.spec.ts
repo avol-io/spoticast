@@ -1,4 +1,4 @@
-import type { PendingArchive } from './archive-store';
+import { ARCHIVE_RETRY_MS, type PendingArchive } from './archive-store';
 import { syncNextArchived, type ArchiveSyncDeps } from './archive-sync';
 
 const pending = (id: string, attempts = 0): PendingArchive => ({
@@ -16,23 +16,25 @@ function deps(overrides: Partial<ArchiveSyncDeps> = {}) {
   const d: ArchiveSyncDeps = {
     pending: () => [pending('a')],
     isIdle: async () => true,
-    alreadyDone: async () => false,
-    snapshot: () => ({
-      contextUri: 'spotify:playlist:q',
-      uri: 'spotify:episode:cur',
-      positionMs: 42,
-    }),
+    check: async () => ({ done: false, showId: 'show' }),
+    isUncountedShow: () => false,
     getVolume: async () => 0.8,
     setVolume: async (v) => void calls.push(`volume ${v}`),
     playSilently: async (uri, pos) => void calls.push(`play ${uri} @${pos}`),
-    waitForEnd: async () => void calls.push('wait'),
+    playToEnd: async () => {
+      calls.push('wait');
+      return true;
+    },
+    markUncounted: (id) => void calls.push(`uncounted ${id}`),
     pause: async () => void calls.push('pause'),
-    restore: async (s) => void calls.push(`restore ${s.uri} @${s.positionMs}`),
     verify: async () => true,
     markSynced: (id) => void calls.push(`synced ${id}`),
-    markAttempt: (id) => void calls.push(`attempt ${id}`),
+    markAttempt: (id, { ended }) =>
+      void calls.push(`attempt ${id} ${ended ? 'ended' : 'cut'}`),
     aborted: () => false,
-    setSyncing: (s) => void calls.push(`syncing ${s}`),
+    setSyncing: (e) => void calls.push(`syncing ${e?.id ?? null}`),
+    blocked: () => false,
+    isEpisodeError: () => true,
     ...overrides,
   };
   return { d, calls };
@@ -46,7 +48,7 @@ describe('syncNextArchived', () => {
   });
 
   it('only marks as synced what Spotify completed meanwhile', async () => {
-    const { d, calls } = deps({ alreadyDone: async () => true });
+    const { d, calls } = deps({ check: async () => ({ done: true }) });
     expect(await syncNextArchived(d)).toBe('synced');
     expect(calls).toEqual(['synced a']);
   });
@@ -57,32 +59,25 @@ describe('syncNextArchived', () => {
     expect(calls).toEqual([]);
   });
 
-  it('plays the tail silently, restores the previous state and the volume', async () => {
+  it('plays the tail silently, then restores the volume', async () => {
     const { d, calls } = deps();
     expect(await syncNextArchived(d)).toBe('synced');
     expect(calls).toEqual([
-      'syncing true',
+      'syncing a',
       'volume 0',
       'play spotify:episode:a @597000',
       'wait',
       'pause',
-      'restore spotify:episode:cur @42',
       'volume 0.8',
-      'syncing false',
+      'syncing null',
       'synced a',
     ]);
-  });
-
-  it('skips the restore when nothing was loaded', async () => {
-    const { d, calls } = deps({ snapshot: () => null });
-    await syncNextArchived(d);
-    expect(calls.some((c) => c.startsWith('restore'))).toBe(false);
   });
 
   it('counts a failed attempt when Spotify does not confirm', async () => {
     const { d, calls } = deps({ verify: async () => false });
     expect(await syncNextArchived(d)).toBe('retry');
-    expect(calls.at(-1)).toBe('attempt a');
+    expect(calls.at(-1)).toBe('attempt a ended');
   });
 
   it('counts an attempt and restores the volume when playback fails', async () => {
@@ -96,16 +91,73 @@ describe('syncNextArchived', () => {
     expect(calls).toContain('volume 0.8');
   });
 
-  it('gives the player back to the user when aborted', async () => {
-    const { d, calls } = deps({ aborted: () => true });
+  it('leaves alone the shows Spotify does not count', async () => {
+    const { d, calls } = deps({ isUncountedShow: (id) => id === 'show' });
+    expect(await syncNextArchived(d)).toBe('skipped');
+    expect(calls).toEqual(['uncounted a']);
+    const left = deps({
+      pending: () => [{ ...pending('a'), uncounted: true }],
+    });
+    expect(await syncNextArchived(left.d)).toBe('idle');
+  });
+
+  it('leaves the player and the volume to the user when aborted', async () => {
+    let acted = false;
+    const { d, calls } = deps({
+      aborted: () => acted,
+      playToEnd: async () => (acted = true),
+    });
     expect(await syncNextArchived(d)).toBe('aborted');
     expect(calls).not.toContain('pause');
-    expect(calls.some((c) => c.startsWith('restore'))).toBe(false);
+    expect(calls).not.toContain('volume 0.8');
+    expect(calls).toContain('syncing null');
+  });
+
+  it('does not touch the player when the user presses play during the checks', async () => {
+    const { d, calls } = deps({ aborted: () => true });
+    expect(await syncNextArchived(d)).toBe('aborted');
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ['blocked', { blocked: () => true }],
+    [
+      'unavailable',
+      {
+        isEpisodeError: () => false,
+        playSilently: async () => {
+          throw new Error('offline');
+        },
+      },
+    ],
+    [
+      'unavailable',
+      {
+        verify: async () => {
+          throw new Error('offline');
+        },
+      },
+    ],
+  ])('does not count %s against the episode', async (result, overrides) => {
+    const { d, calls } = deps(overrides);
+    expect(await syncNextArchived(d)).toBe(result);
+    expect(calls).not.toContain('attempt a ended');
     expect(calls).toContain('volume 0.8');
   });
 
-  it('skips episodes that ran out of attempts', async () => {
-    const { d } = deps({ pending: () => [pending('a', 3)] });
-    expect(await syncNextArchived(d)).toBe('idle');
+  it('rests episodes that ran out of attempts, then tries again', async () => {
+    const failed = (attemptedAt?: number) => ({
+      ...pending('a', 3),
+      attemptedAt,
+    });
+    const resting = deps({ pending: () => [failed(Date.now() - 1000)] });
+    expect(await syncNextArchived(resting.d)).toBe('idle');
+    const rested = deps({
+      pending: () => [failed(Date.now() - ARCHIVE_RETRY_MS - 1)],
+    });
+    expect(await syncNextArchived(rested.d)).toBe('synced');
+    // Given up for good by older versions.
+    const old = deps({ pending: () => [failed()] });
+    expect(await syncNextArchived(old.d)).toBe('synced');
   });
 });
