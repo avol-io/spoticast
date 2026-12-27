@@ -1,5 +1,11 @@
 [
   {
+    "id": "no-input-zoom",
+    "type": "fixed",
+    "en": "Tapping a text field or double-tapping the screen no longer zooms the page. You can still zoom in with two fingers.",
+    "it": "Toccando un campo di testo o toccando due volte lo schermo, la pagina non si ingrandisce più. Puoi sempre ingrandirla con due dita."
+  },
+  {
     "id": "archive-in-spoticast",
     "type": "improved",
     "en": "Archived episodes now stay archived in Spoticast only, on all your devices: it no longer plays their last seconds to mark them as played on Spotify, which could be heard on iPhone and didn't work for every podcast. If you mark them in the Spotify app, tap \"Check again\" in Settings › Archive.",
