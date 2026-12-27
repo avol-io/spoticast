@@ -1,5 +1,17 @@
 [
   {
+    "id": "archive-false-uncounted",
+    "type": "fixed",
+    "en": "Some podcasts could end up \"archived in Spoticast only\" just because their audio had stopped too early. Spoticast now tries them again and marks them as played on Spotify when it can.",
+    "it": "Alcuni podcast potevano finire tra quelli \"archiviati solo in Spoticast\" solo perché l'audio si era interrotto troppo presto. Ora Spoticast li riprova e, quando può, li segna come ascoltati su Spotify."
+  },
+  {
+    "id": "archive-volume",
+    "type": "fixed",
+    "en": "If you press play or use the player while Spoticast is completing the archive, the volume comes back right away.",
+    "it": "Se premi play o usi il player mentre Spoticast completa l'archivio, il volume torna subito com'era."
+  },
+  {
     "id": "archive-one-at-a-time",
     "type": "improved",
     "en": "With Spoticast open on several devices or tabs, only one at a time now marks the archived episodes as played on Spotify. The others wait and show it in Settings › Archive.",

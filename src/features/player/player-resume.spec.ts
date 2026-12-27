@@ -360,17 +360,20 @@ describe('back from the background', () => {
       );
     });
 
-    it('gives way to play, muted until the episode is back', async () => {
+    it('gives way to play and has the volume back at once', async () => {
       const deps = archiveSyncDeps();
       deps.setSyncing(archived);
       await deps.getVolume();
       await deps.setVolume(0);
-      await togglePlay();
+      const started = togglePlay();
+      expect(FakePlayer.last.setVolume).toHaveBeenLastCalledWith(0.8);
+      await started;
+      // A late step of the sync can't mute it again.
+      await deps.setVolume(0);
       deps.setSyncing(null);
       expect(deps.aborted()).toBe(true);
       expect(play).toHaveBeenCalled();
       FakePlayer.last.emit('player_state_changed', sdkState('arch', false));
-      expect(FakePlayer.last.setVolume).toHaveBeenLastCalledWith(0);
       FakePlayer.last.emit('player_state_changed', sdkState('a', false));
       expect(FakePlayer.last.setVolume).toHaveBeenLastCalledWith(0.8);
       expect(usePlayer.getState().nowPlaying?.uri).toBe('spotify:episode:a');
@@ -433,9 +436,34 @@ describe('back from the background', () => {
     expect(FakePlayer.last.seek).toHaveBeenCalledWith(103_000);
     FakePlayer.last.state = sdk({ position: 103_000 });
     await vi.advanceTimersByTimeAsync(600);
+    FakePlayer.last.state = sdk({ position: 105_500 });
+    await vi.advanceTimersByTimeAsync(300);
     FakePlayer.last.state = sdk({ paused: true, position: 0 });
     await vi.advanceTimersByTimeAsync(300);
     expect(await done).toBe(true);
+    FakePlayer.last.state = null;
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['paused', { paused: true }],
+    ['lost', null],
+  ])('does not take audio %s before the end for a play', async (_, stop) => {
+    resetQueueSync();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const state = {
+      paused: false,
+      loading: false,
+      position: 57_000,
+      duration: 60_000,
+      track_window: { current_track: { uri: 'spotify:episode:arch' } },
+    };
+    FakePlayer.last.state = state;
+    const done = archiveSyncDeps().playToEnd('spotify:episode:arch');
+    await vi.advanceTimersByTimeAsync(600);
+    FakePlayer.last.state = stop && { ...state, ...stop };
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await done).toBe(false);
     FakePlayer.last.state = null;
     vi.useRealTimers();
   });

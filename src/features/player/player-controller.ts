@@ -125,8 +125,10 @@ function isSilentLeftover(next: NowPlaying | null): boolean {
 function userAction() {
   userActed = true;
   userActedAt = Date.now();
+  // At once, whatever the command does next. `mutedVolume` stays set: the
+  // volume is sent again with the user's episode (see `setNowPlaying`).
+  if (mutedVolume !== null) void player?.setVolume(mutedVolume);
   if (archiveSyncing) {
-    // The volume stays at 0 until the user's episode replaces the tail.
     diag('archive', 'silent sync interrupted');
     archiveSyncing = false;
   }
@@ -1470,19 +1472,33 @@ const TAIL_PLAY_MS = TAIL_MS + 15_000;
  * Follows `uri`, just started near its end, until the audio is over. The
  * real audio can be longer than Spotify's `duration_ms` (inserted ads):
  * only the loaded player knows, so it moves to the last seconds then.
+ * Audio that stops before the end (a browser that refuses it, a lost
+ * player) is not an ending: it says nothing about what Spotify counts.
  */
 async function playToEnd(uri: string): Promise<boolean> {
   const stopped = () => userActed || autoplayBlocked;
   let deadline = Date.now() + TAIL_LOAD_MS;
   let playing = false;
   let moved = false;
+  let reached = 0;
+  let duration = 0;
   while (!stopped() && Date.now() < deadline) {
     await sleep(250);
     const state = await player?.getCurrentState().catch(() => null);
     const here = state?.track_window.current_track?.uri === uri;
     if (playing) {
       // Over: paused, or on to something else.
-      if (!state || !here || (state.paused && !state.loading)) return true;
+      if (!state || !here || (state.paused && !state.loading)) {
+        const ended = duration - reached <= TAIL_MS / 2;
+        if (!ended)
+          diag('archive', 'audio stopped early', {
+            leftMs: Math.round(duration - reached),
+            hasState: !!state,
+            here,
+          });
+        return ended;
+      }
+      reached = Math.max(reached, state.position);
       continue;
     }
     if (!state || !here || state.paused || state.loading) continue;
@@ -1495,6 +1511,8 @@ async function playToEnd(uri: string): Promise<boolean> {
       continue;
     }
     playing = true;
+    reached = state.position;
+    duration = state.duration;
     deadline = Date.now() + TAIL_PLAY_MS;
   }
   return false;
@@ -1553,6 +1571,8 @@ export function archiveSyncDeps({ manual = false } = {}): ArchiveSyncDeps {
       return mutedVolume;
     },
     setVolume: async (volume) => {
+      // The user has the volume back: don't mute what they start.
+      if (userActed) return;
       if (volume > 0) mutedVolume = null;
       await player?.setVolume(volume);
     },

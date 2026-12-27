@@ -107,12 +107,12 @@ export async function syncNextArchived(
     const volume = await deps.getVolume();
     try {
       await deps.setVolume(0);
+      if (deps.aborted()) return 'aborted';
       await deps.playSilently(next.uri, Math.max(0, next.durationMs - TAIL_MS));
       ended = await deps.playToEnd(next.uri);
       if (!deps.aborted()) await deps.pause();
     } finally {
-      // Taken over by the user: the controller raises the volume again once
-      // their episode replaces this one.
+      // Taken over by the user: the controller has raised it already.
       if (!deps.aborted()) await deps.setVolume(volume);
     }
   } catch (error) {

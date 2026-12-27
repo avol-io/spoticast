@@ -171,5 +171,29 @@ describe('archive store', () => {
         sharedAt: null,
       });
     });
+
+    it('tries again what version 2 gave up on', async () => {
+      const entry = { uri: 'spotify:episode:a', attempts: 2, sharedAt: 1 };
+      localStorage.setItem(
+        'spoticast.archive',
+        JSON.stringify({
+          version: 2,
+          state: {
+            pending: {
+              a: { ...entry, id: 'a', ended: 2, uncounted: true },
+              b: { ...entry, id: 'b' },
+            },
+            uncountedShows: { s: ['a', 'x'] },
+          },
+        }),
+      );
+      await useArchiveStore.persist.rehydrate();
+      const state = useArchiveStore.getState();
+      expect(state.uncountedShows).toEqual({});
+      expect(state.pending).toEqual({
+        a: { ...entry, id: 'a', attempts: 0 },
+        b: { ...entry, id: 'b' },
+      });
+    });
   });
 });

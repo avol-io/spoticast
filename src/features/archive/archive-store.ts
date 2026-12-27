@@ -273,7 +273,7 @@ export const useArchiveStore = create<ArchiveState>()(
     }),
     {
       name: 'spoticast.archive',
-      version: 2,
+      version: 3,
       // v1 kept the archive on this device only: share it.
       migrate: (persisted, version) => {
         const state = persisted as Partial<ArchiveState>;
@@ -284,6 +284,18 @@ export const useArchiveStore = create<ArchiveState>()(
               { ...entry, sharedAt: null },
             ]),
           );
+        // v2 took audio that stopped early for a full play, and gave up on
+        // whole shows: try them again.
+        if (version < 3) {
+          state.uncountedShows = {};
+          state.pending = Object.fromEntries(
+            Object.entries(state.pending ?? {}).map(([id, entry]) => {
+              if (!entry.ended && !entry.uncounted) return [id, entry];
+              const { uncounted: _uncounted, ended: _ended, ...rest } = entry;
+              return [id, { ...rest, attempts: 0 }];
+            }),
+          );
+        }
         return state as ArchiveState;
       },
     },
