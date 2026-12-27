@@ -1,7 +1,10 @@
 import { expect, test } from './app.mjs';
 import { api } from './spotify.mjs';
 
-test('completes an archived episode without touching the paused one', async ({
+// Silent completion is off (SILENT_COMPLETION in archive-sync.ts): turn these
+// two on again with it, on an episode not listened to yet. With one already
+// played the first passes even if Spotify counts nothing.
+test.skip('completes an archived episode without touching the paused one', async ({
   app,
 }) => {
   const [paused, archived] = app.pick(2);
@@ -36,7 +39,7 @@ test('completes an archived episode without touching the paused one', async ({
   expect(state.device.volume_percent).toBe(100);
 });
 
-test('leaves the archive to the device at work on it', async ({ app }) => {
+test.skip('leaves the archive to the device at work on it', async ({ app }) => {
   const [archived] = app.pick(1);
   app.unplayed.add(archived.id);
   await app.start([], { archived: [archived] });

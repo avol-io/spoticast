@@ -6,7 +6,7 @@ import {
   ListChecks,
   RefreshCw,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import EmptyState from '../../app/ui/empty-state';
@@ -14,18 +14,24 @@ import IconButton from '../../app/ui/icon-button';
 import PageHeader from '../../app/ui/page-header';
 import { isVideoShow } from '../../lib/episodes';
 import type { Episode, SimplifiedEpisode } from '../../lib/spotify/types';
+import { toast } from '../../lib/storage/toasts';
 import { PlayButton } from '../player/episode-actions';
 import { runArchiveSync } from '../player/player-controller';
 import { usePlayer } from '../player/player-store';
 import EpisodeRow from '../podcast/episode-row';
 import EpisodeSwipeRow from '../podcast/episode-swipe-row';
 import { useSelectableList } from '../selection/selection-store';
-import { loadArchiveEpisodes } from './archive-playlist';
+import {
+  archiveEpisodesKey,
+  loadArchiveEpisodes,
+  recheckArchive,
+} from './archive-playlist';
 import {
   isResting,
   useArchiveStore,
   type PendingArchive,
 } from './archive-store';
+import { SILENT_COMPLETION } from './archive-sync';
 import { restoreEpisode } from './use-archive';
 
 /** Why nothing is being completed right now, or what is going on. */
@@ -72,7 +78,43 @@ const asEpisode = (entry: PendingArchive) =>
     duration_ms: entry.durationMs,
   }) as SimplifiedEpisode;
 
-/** Archived episodes Spotify doesn't count as played yet (from Settings). */
+/** Reads the whole archive again and drops what Spotify counts as played. */
+function RecheckButton() {
+  const { t } = useTranslation();
+  const [checking, setChecking] = useState(false);
+  const recheck = async () => {
+    setChecking(true);
+    try {
+      const { completed, failed } = await recheckArchive();
+      if (completed) toast(t('archive.recheckDone', { count: completed }));
+      if (failed)
+        toast(t('archive.recheckPartial', { count: failed }), {
+          tone: 'error',
+        });
+      if (!completed && !failed) toast(t('archive.recheckNone'));
+    } catch {
+      toast(t('archive.recheckFailed'), { tone: 'error' });
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      disabled={checking}
+      onClick={() => void recheck()}
+      className="flex items-center gap-1.5 rounded-full bg-surface-3 px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+    >
+      <RefreshCw
+        className={`size-4 ${checking ? 'animate-spin' : ''}`}
+        aria-hidden
+      />
+      {checking ? t('archive.rechecking') : t('archive.recheck')}
+    </button>
+  );
+}
+
+/** Episodes archived in Spoticast and not played on Spotify (from Settings). */
 export function ArchivePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -83,7 +125,7 @@ export function ArchivePage() {
   const playing = usePlayer((s) => !!s.nowPlaying && !s.nowPlaying.paused);
   const sdkReady = usePlayer((s) => s.sdkStatus === 'ready');
   const loaded = useQuery({
-    queryKey: ['archive-episodes'],
+    queryKey: archiveEpisodesKey,
     queryFn: loadArchiveEpisodes,
     staleTime: 60_000,
   });
@@ -148,7 +190,7 @@ export function ArchivePage() {
             {restore}
           </div>
         )}
-        {!entry.uncounted && <EntryState entry={entry} />}
+        {SILENT_COMPLETION && !entry.uncounted && <EntryState entry={entry} />}
       </li>
     );
   };
@@ -178,7 +220,20 @@ export function ArchivePage() {
       />
       <div className="mx-auto max-w-6xl px-4 pb-6 lg:px-8">
         <div className="flex max-w-3xl flex-col gap-4">
-          {entries.length === 0 ? (
+          {!SILENT_COMPLETION && (
+            <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="font-semibold">
+                  {t('archive.kept', { count: entries.length })}
+                </p>
+                <RecheckButton />
+              </div>
+              <p className="text-sm text-fg-muted">{t('archive.keptHint')}</p>
+            </section>
+          )}
+          {!SILENT_COMPLETION ? (
+            <ul className="divide-y divide-border">{entries.map(row)}</ul>
+          ) : entries.length === 0 ? (
             <EmptyState
               icon={<Archive />}
               title={t('archive.allSynced')}

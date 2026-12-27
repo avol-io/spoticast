@@ -122,9 +122,26 @@ export const updatePlaylistDetails = (
   details: { name?: string; description?: string },
 ) => spotify<void>(`/playlists/${id}`, { method: 'PUT', body: details });
 
-export const getPlaylistItems = (id: string, signal?: AbortSignal) =>
+/** Changes with every edit of the playlist. */
+export const getPlaylistSnapshot = (id: string, signal?: AbortSignal) =>
+  spotify<SnapshotResponse>(`/playlists/${id}`, {
+    query: { fields: 'snapshot_id' },
+    signal,
+  }).then((r) => r.snapshot_id);
+
+/** The items from `offset` to the end. */
+export const getPlaylistItems = (
+  id: string,
+  signal?: AbortSignal,
+  offset = 0,
+) =>
   getAll<PlaylistItem>(`/playlists/${id}/items`, {
-    query: { limit: PAGE_SIZE, additional_types: 'episode', market },
+    query: {
+      limit: PAGE_SIZE,
+      additional_types: 'episode',
+      market,
+      ...(offset && { offset }),
+    },
     signal,
   });
 

@@ -42,6 +42,16 @@ export const MAX_ENDED = 2;
 /** Episodes of a show ignored before leaving the whole show alone. */
 export const MAX_UNCOUNTED_OF_SHOW = 2;
 
+/** Up to where the archive playlist was read, to read only what is new. */
+export interface ArchiveCursor {
+  snapshot: string;
+  /** Items in the playlist, and the last one. */
+  count: number;
+  lastUri: string;
+  /** When it was read. */
+  at: number;
+}
+
 /** An episode found in the archive playlist on Spotify. */
 export interface RemoteArchive {
   id: string;
@@ -67,6 +77,8 @@ interface ArchiveState {
   uncountedShows: Record<string, string[]>;
   /** The archive playlist on Spotify. */
   playlistId: string | null;
+  /** Null: read the whole playlist next time. */
+  cursor: ArchiveCursor | null;
   /** This browser in the lock of the archive (see `archive-lock.ts`). */
   lockId: string | null;
   archive: (episode: SimplifiedEpisode) => void;
@@ -90,8 +102,13 @@ interface ArchiveState {
   /**
    * Aligns with the playlist read at `since`: adds what other devices
    * archived and drops what left it (completed or restored elsewhere).
+   * `partial`: only its last items were read, so nothing is dropped.
    */
-  applyRemote: (items: RemoteArchive[], since: number) => void;
+  applyRemote: (
+    items: RemoteArchive[],
+    since: number,
+    options?: { partial?: boolean },
+  ) => void;
 }
 
 /** Takes an episode out of `pending`, to be removed from the playlist too. */
@@ -118,6 +135,7 @@ export const useArchiveStore = create<ArchiveState>()(
       restored: {},
       uncountedShows: {},
       playlistId: null,
+      cursor: null,
       lockId: null,
       archive: (episode) =>
         set((s) => {
@@ -218,7 +236,11 @@ export const useArchiveStore = create<ArchiveState>()(
             }),
           ),
         })),
-      setPlaylistId: (playlistId) => set({ playlistId }),
+      setPlaylistId: (playlistId) =>
+        set((s) => ({
+          playlistId,
+          cursor: s.playlistId === playlistId ? s.cursor : null,
+        })),
       markShared: (added) =>
         set((s) => {
           const pending = { ...s.pending };
@@ -237,7 +259,7 @@ export const useArchiveStore = create<ArchiveState>()(
           for (const id of ids) delete removed[id];
           return { removed };
         }),
-      applyRemote: (items, since) =>
+      applyRemote: (items, since, { partial = false } = {}) =>
         set((s) => {
           const pending = { ...s.pending };
           const removed = { ...s.removed };
@@ -246,6 +268,7 @@ export const useArchiveStore = create<ArchiveState>()(
           // or restored elsewhere. Fresh writes may not show up yet.
           for (const entry of Object.values(pending))
             if (
+              !partial &&
               entry.sharedAt !== null &&
               entry.sharedAt < since &&
               !listed.has(entry.id)
@@ -310,6 +333,7 @@ useAuth.subscribe((state, prev) => {
       restored: {},
       uncountedShows: {},
       playlistId: null,
+      cursor: null,
     });
 });
 

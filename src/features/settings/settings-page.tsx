@@ -20,6 +20,7 @@ import { logout } from '../../lib/spotify/auth';
 import { promptInstall, useInstall } from '../../lib/pwa/install';
 import { applyUpdate, checkForUpdate, useUpdate } from '../../lib/pwa/update';
 import { isResting, useArchiveStore } from '../archive/archive-store';
+import { SILENT_COMPLETION } from '../archive/archive-sync';
 import { runArchiveSync } from '../player/player-controller';
 import MarketSelect from '../search/market-select';
 import { selectPlayingHere, usePlayer } from '../player/player-store';
@@ -209,36 +210,40 @@ function ArchiveSection() {
   return (
     <Section title={t('archive.settingsTitle')}>
       <div className="flex flex-col gap-3 px-4 py-3">
-        <p className="text-sm text-fg-muted">{t('archive.syncHint')}</p>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="flex items-center gap-2 font-medium">
-            <Archive className="size-4 text-fg-muted" aria-hidden />
-            {syncing
-              ? t('archive.syncing')
-              : pending.length === 0
-                ? t('archive.allSynced')
-                : t('archive.pending', { count: pending.length })}
-            {failed > 0 && (
-              <span className="text-sm text-danger">
-                · {t('archive.failed', { count: failed })}
-              </span>
+        <p className="text-sm text-fg-muted">
+          {SILENT_COMPLETION ? t('archive.syncHint') : t('archive.keptHint')}
+        </p>
+        {SILENT_COMPLETION && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-medium">
+              <Archive className="size-4 text-fg-muted" aria-hidden />
+              {syncing
+                ? t('archive.syncing')
+                : pending.length === 0
+                  ? t('archive.allSynced')
+                  : t('archive.pending', { count: pending.length })}
+              {failed > 0 && (
+                <span className="text-sm text-danger">
+                  · {t('archive.failed', { count: failed })}
+                </span>
+              )}
+            </p>
+            {pending.length > 0 && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => {
+                  retryFailed();
+                  void runArchiveSync({ manual: true });
+                }}
+                className="flex items-center gap-1.5 rounded-full bg-surface-3 px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+              >
+                <RefreshCw className="size-4" aria-hidden />
+                {t('archive.retry')}
+              </button>
             )}
-          </p>
-          {pending.length > 0 && (
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={() => {
-                retryFailed();
-                void runArchiveSync({ manual: true });
-              }}
-              className="flex items-center gap-1.5 rounded-full bg-surface-3 px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
-            >
-              <RefreshCw className="size-4" aria-hidden />
-              {t('archive.retry')}
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
       <Link
         to="/settings/archive"

@@ -322,7 +322,7 @@ export const en = {
     archivedMany_other: '{{count}} episodes archived',
     archivedToast: '“{{name}}” archived',
     restoredToast: '“{{name}}” restored',
-    pendingHint: 'Archived: waiting to be marked as played on Spotify',
+    pendingHint: 'Archived in Spoticast',
     restoredHint: 'Restored here: Spotify still counts it as played',
     syncFailed:
       'Spotify didn’t mark “{{name}}” as played. Spoticast will try again tomorrow, or you can retry from Settings.',
@@ -343,13 +343,27 @@ export const en = {
       'Spotify didn’t mark {{count}} episode as played. Spoticast will try again tomorrow.',
     syncFailedMany_other:
       'Spotify didn’t mark {{count}} episodes as played. Spoticast will try again tomorrow.',
-    pageTitle: 'Episodes waiting to be archived',
+    pageTitle: 'Archived episodes',
+    kept_one: '{{count}} episode archived in Spoticast',
+    kept_other: '{{count}} episodes archived in Spoticast',
+    keptHint:
+      'They are archived on all your devices, but Spotify goes on showing them as unplayed: it doesn’t let other apps mark them. If you mark them as played in the Spotify app, tap “Check again” to update this list.',
+    recheck: 'Check again',
+    rechecking: 'Checking…',
+    recheckNone: 'The archive is up to date',
+    recheckDone_one:
+      '{{count}} episode is now played on Spotify too: it left the list and stays archived',
+    recheckDone_other:
+      '{{count}} episodes are now played on Spotify too: they left the list and stay archived',
+    recheckPartial_one: '{{count}} episode couldn’t be checked',
+    recheckPartial_other: '{{count}} episodes couldn’t be checked',
+    recheckFailed: 'Spotify can’t be reached: try again later',
     uncountedTitle_one: '{{count}} episode archived in Spoticast only',
     uncountedTitle_other: '{{count}} episodes archived in Spoticast only',
     uncountedHint:
       'Spotify doesn’t record listening to these podcasts from a browser, so it will go on showing them as unplayed. In Spoticast they are archived on all your devices, and there is nothing else to do.',
     retryUncounted: 'Try again',
-    pageTitleShort: 'To archive',
+    pageTitleShort: 'Archived',
     pageHint:
       'These episodes are already archived in Spoticast; Spotify still has to count them as played. Each one takes about ten seconds: keep Spoticast open on screen with nothing playing. Restore the ones you want to listen to.',
     pageEmptyHint:

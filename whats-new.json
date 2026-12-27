@@ -1,21 +1,30 @@
 [
   {
+    "id": "archive-in-spoticast",
+    "type": "improved",
+    "en": "Archived episodes now stay archived in Spoticast only, on all your devices: it no longer plays their last seconds to mark them as played on Spotify, which could be heard on iPhone and didn't work for every podcast. If you mark them in the Spotify app, tap \"Check again\" in Settings › Archive.",
+    "it": "Gli episodi archiviati ora restano archiviati solo in Spoticast, su tutti i tuoi dispositivi: non ne riproduce più gli ultimi secondi per segnarli come ascoltati su Spotify, perché su iPhone si sentivano e non funzionava con tutti i podcast. Se li segni nell'app Spotify, tocca \"Ricontrolla\" in Impostazioni › Archivio."
+  },
+  {
     "id": "archive-false-uncounted",
     "type": "fixed",
     "en": "Some podcasts could end up \"archived in Spoticast only\" just because their audio had stopped too early. Spoticast now tries them again and marks them as played on Spotify when it can.",
-    "it": "Alcuni podcast potevano finire tra quelli \"archiviati solo in Spoticast\" solo perché l'audio si era interrotto troppo presto. Ora Spoticast li riprova e, quando può, li segna come ascoltati su Spotify."
+    "it": "Alcuni podcast potevano finire tra quelli \"archiviati solo in Spoticast\" solo perché l'audio si era interrotto troppo presto. Ora Spoticast li riprova e, quando può, li segna come ascoltati su Spotify.",
+    "beta": true
   },
   {
     "id": "archive-volume",
     "type": "fixed",
     "en": "If you press play or use the player while Spoticast is completing the archive, the volume comes back right away.",
-    "it": "Se premi play o usi il player mentre Spoticast completa l'archivio, il volume torna subito com'era."
+    "it": "Se premi play o usi il player mentre Spoticast completa l'archivio, il volume torna subito com'era.",
+    "beta": true
   },
   {
     "id": "archive-one-at-a-time",
     "type": "improved",
     "en": "With Spoticast open on several devices or tabs, only one at a time now marks the archived episodes as played on Spotify. The others wait and show it in Settings › Archive.",
-    "it": "Con Spoticast aperta su più dispositivi o schede, ora solo una alla volta segna come ascoltati su Spotify gli episodi archiviati. Le altre aspettano e lo indicano in Impostazioni › Archivio."
+    "it": "Con Spoticast aperta su più dispositivi o schede, ora solo una alla volta segna come ascoltati su Spotify gli episodi archiviati. Le altre aspettano e lo indicano in Impostazioni › Archivio.",
+    "beta": true
   },
   {
     "id": "whats-new-missed",
@@ -27,19 +36,22 @@
     "id": "archive-list",
     "type": "new",
     "en": "Settings › Archive now lists the episodes Spotify still has to count as played, with what is holding them up. You can restore them one by one or select several, or tap \"Archive now\".",
-    "it": "In Impostazioni › Archivio ora trovi la lista degli episodi che Spotify deve ancora segnare come ascoltati, con il motivo dell'attesa. Puoi ripristinarli uno alla volta o selezionarne più di uno, oppure toccare \"Archivia ora\"."
+    "it": "In Impostazioni › Archivio ora trovi la lista degli episodi che Spotify deve ancora segnare come ascoltati, con il motivo dell'attesa. Puoi ripristinarli uno alla volta o selezionarne più di uno, oppure toccare \"Archivia ora\".",
+    "beta": true
   },
   {
     "id": "archive-retries",
     "type": "fixed",
     "en": "Archived episodes are completed also when their audio is slow to load or longer than Spotify says, and failed attempts no longer block them forever. For the podcasts Spotify doesn't count when played from a browser, Spoticast tells you and stops trying: they stay archived in Spoticast.",
-    "it": "Gli episodi archiviati vengono completati anche quando l'audio è lento a caricarsi o più lungo di quanto indica Spotify, e i tentativi falliti non li bloccano più per sempre. Per i podcast che Spotify non conta se ascoltati da un browser, Spoticast te lo dice e smette di provare: restano archiviati in Spoticast."
+    "it": "Gli episodi archiviati vengono completati anche quando l'audio è lento a caricarsi o più lungo di quanto indica Spotify, e i tentativi falliti non li bloccano più per sempre. Per i podcast che Spotify non conta se ascoltati da un browser, Spoticast te lo dice e smette di provare: restano archiviati in Spoticast.",
+    "beta": true
   },
   {
     "id": "archive-quiet",
     "type": "fixed",
     "en": "Archiving an episode no longer restarts the one you had paused, moves it from another device or interrupts one you have just started.",
-    "it": "Archiviare un episodio non fa più ripartire quello che avevi in pausa, non lo sposta da un altro dispositivo e non interrompe quello che hai appena avviato."
+    "it": "Archiviare un episodio non fa più ripartire quello che avevi in pausa, non lo sposta da un altro dispositivo e non interrompe quello che hai appena avviato.",
+    "beta": true
   },
   {
     "id": "archive-undo",

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { onForeground } from '../../lib/pwa/foreground';
 import { useSettings } from '../../lib/storage/settings';
 import { syncArchive } from '../archive/archive-playlist';
+import { SILENT_COMPLETION } from '../archive/archive-sync';
 import { useArchiveStore } from '../archive/archive-store';
 import { ensureQueuePlaylist, pruneFinishedFromQueue } from '../queue/queue';
 import {
@@ -92,7 +93,7 @@ function useMediaSession() {
 /**
  * Completes archived episodes on Spotify whenever the player is idle: when
  * something gets archived, playback pauses, the player connects, and every
- * 30 seconds as a fallback.
+ * 30 seconds as a fallback. Off for now (see `SILENT_COMPLETION`).
  */
 function useArchiveSync() {
   const pendingCount = useArchiveStore(
@@ -102,7 +103,7 @@ function useArchiveSync() {
   const paused = usePlayer((s) => s.nowPlaying?.paused ?? true);
 
   useEffect(() => {
-    if (!pendingCount || !sdkReady || !paused) return;
+    if (!SILENT_COMPLETION || !pendingCount || !sdkReady || !paused) return;
     // Give a just-paused player a moment, in case the user resumes: a sync
     // this soon after a command would only find the player busy.
     const soon = setTimeout(() => void runArchiveSync(), USER_COMMAND_MS + 500);

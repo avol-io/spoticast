@@ -22,6 +22,14 @@ vi.mock('../../lib/build-info', () => ({
   APP_TITLE: 'Spoticast',
 }));
 
+const completion = vi.hoisted(() => ({ on: false }));
+vi.mock('../archive/archive-sync', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get SILENT_COMPLETION() {
+    return completion.on;
+  },
+}));
+
 const diagnostics = vi.hoisted(() => ({ enabled: true }));
 vi.mock('../../lib/diagnostics/config', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -72,7 +80,17 @@ describe('SettingsPage', () => {
     expect(useAuth.getState().tokens).toBeNull();
   });
 
+  it('links to the archive, with nothing to retry', () => {
+    render(<SettingsPage />, { wrapper: MemoryRouter });
+    expect(
+      screen.getByRole('link', { name: /Archived episodes/ }),
+    ).toHaveAttribute('href', '/settings/archive');
+    expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/in sync/)).not.toBeInTheDocument();
+  });
+
   it('shows pending archive syncs and retries failed ones', async () => {
+    completion.on = true;
     useArchiveStore.setState({
       pending: {
         a: {
@@ -104,9 +122,10 @@ describe('SettingsPage', () => {
     expect(useArchiveStore.getState().pending.a.attempts).toBe(0);
     expect(run).toHaveBeenCalledWith({ manual: true });
     expect(
-      screen.getByRole('link', { name: /Episodes waiting to be archived/ }),
+      screen.getByRole('link', { name: /Archived episodes/ }),
     ).toHaveAttribute('href', '/settings/archive');
     useArchiveStore.setState({ pending: {} });
+    completion.on = false;
   });
 
   it('shows the build and checks for updates', async () => {

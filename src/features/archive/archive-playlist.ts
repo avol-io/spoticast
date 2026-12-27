@@ -9,16 +9,24 @@ import {
   getMe,
   getMyPlaylists,
   getPlaylistItems,
+  getPlaylistSnapshot,
+  getShowEpisodes,
   libraryContains,
   removePlaylistItems,
   saveToLibrary,
 } from '../../lib/spotify/endpoints';
-import type { Episode } from '../../lib/spotify/types';
-import { useArchiveStore, type RemoteArchive } from './archive-store';
+import type { Episode, PlaylistItem } from '../../lib/spotify/types';
+import { queryClient } from '../../lib/query/query-client';
+import { libraryKeys } from '../library/queries';
+import {
+  useArchiveStore,
+  type ArchiveCursor,
+  type RemoteArchive,
+} from './archive-store';
 
 /**
  * The archive is shared through a private playlist: every device sees what
- * was archived anywhere, and any idle device can complete it on Spotify.
+ * was archived anywhere (and could complete it, see `archive-sync.ts`).
  * Found by this marker in its description, whatever its name.
  */
 export const ARCHIVE_DESCRIPTION = 'Spoticast archive · sca1';
@@ -117,35 +125,100 @@ const toRemote = (episode: Episode, addedAt: string | null): RemoteArchive => ({
   done: !!episode.resume_point?.fully_played,
 });
 
+const toRemotes = (items: PlaylistItem[]) =>
+  items.flatMap(({ item, added_at }) =>
+    item?.type === 'episode' ? [toRemote(item as Episode, added_at)] : [],
+  );
+
 /**
- * Writes the local changes, then reads the playlist back to pick up what
- * other devices archived, completed or restored.
+ * What was added since the last read; null when that isn't enough and the
+ * whole playlist must be read. New episodes go to the end: when the last one
+ * known is still in its place, nothing before it was taken out.
+ */
+async function readNewItems(
+  id: string,
+  cursor: ArchiveCursor | null,
+): Promise<PlaylistItem[] | null> {
+  if (!cursor?.lastUri) return null;
+  const [last, ...added] = await getPlaylistItems(
+    id,
+    undefined,
+    cursor.count - 1,
+  );
+  if (last?.item?.uri !== cursor.lastUri) return null;
+  // Written here since then and not there: taken out elsewhere meanwhile, or
+  // too recent to show up.
+  const listed = new Set(added.map(({ item }) => item?.id));
+  const missing = Object.values(useArchiveStore.getState().pending).some(
+    (p) => (p.sharedAt ?? 0) >= cursor.at && !listed.has(p.id),
+  );
+  return missing ? null : added;
+}
+
+/**
+ * Reads the playlist into the store: only what is new, or all of it with
+ * `full`. Returns the items when it read them all.
+ */
+async function readNow({ full = false } = {}): Promise<PlaylistItem[] | null> {
+  const store = useArchiveStore;
+  const id = await ensureArchivePlaylist();
+  const at = Date.now();
+  // Before the items: a change in between is then picked up next time.
+  const snapshot = await getPlaylistSnapshot(id);
+  const { cursor } = store.getState();
+  if (!full && cursor?.snapshot === snapshot) return null;
+  const added = full ? null : await readNewItems(id, cursor);
+  const items = added ?? (await getPlaylistItems(id));
+  diag('archive', 'shared archive read', {
+    items: items.length,
+    partial: !!added,
+  });
+  // Logged out meanwhile: another account must not inherit these.
+  if (store.getState().playlistId !== id) return null;
+  store
+    .getState()
+    .applyRemote(toRemotes(items), at - SETTLE_MS, { partial: !!added });
+  const listed = new Set(items.map(({ item }) => item?.id));
+  const unsettled =
+    !added &&
+    Object.values(store.getState().pending).some(
+      (p) => p.sharedAt !== null && !listed.has(p.id),
+    );
+  store.setState({
+    // Something may still show up, or be gone: read it all again.
+    cursor: unsettled
+      ? null
+      : {
+          snapshot,
+          count: (added && cursor ? cursor.count : 0) + items.length,
+          lastUri:
+            items.length || !added
+              ? (items.at(-1)?.item?.uri ?? '')
+              : (cursor?.lastUri ?? ''),
+          at,
+        },
+  });
+  return added ? null : items;
+}
+
+/**
+ * Writes the local changes, then reads from the playlist what other devices
+ * archived or restored since the last time.
  */
 export function syncArchive(): Promise<void> {
   return serial(async () => {
     await flushNow();
-    const since = Date.now() - SETTLE_MS;
-    const items = await getPlaylistItems(await ensureArchivePlaylist());
-    diag('archive', 'shared archive read', { items: items.length });
-    useArchiveStore.getState().applyRemote(
-      items.flatMap((entry) =>
-        entry.item?.type === 'episode'
-          ? [toRemote(entry.item, entry.added_at)]
-          : [],
-      ),
-      since,
-    );
+    await readNow();
     // Episodes Spotify already completed leave the playlist now.
     await flushNow();
   });
 }
 
-/** The pending episodes in full, for the list in the settings. */
-export async function loadArchiveEpisodes(): Promise<Episode[]> {
-  const items = await getPlaylistItems(await ensureArchivePlaylist());
+/** The archived episodes in full, given what the playlist holds. */
+async function withMissing(items: PlaylistItem[]): Promise<Episode[]> {
   const episodes = new Map<string, Episode>();
   for (const { item } of items)
-    if (item?.type === 'episode') episodes.set(item.id, item);
+    if (item?.type === 'episode') episodes.set(item.id, item as Episode);
   // Archived here and not written to the playlist yet.
   const missing = Object.keys(useArchiveStore.getState().pending)
     .filter((id) => !episodes.has(id))
@@ -155,6 +228,91 @@ export async function loadArchiveEpisodes(): Promise<Episode[]> {
   ))
     if (episode) episodes.set(episode.id, episode);
   return [...episodes.values()];
+}
+
+/** The archived episodes in full, for the list in the settings. */
+export const loadArchiveEpisodes = async () =>
+  withMissing(await getPlaylistItems(await ensureArchivePlaylist()));
+
+export const archiveEpisodesKey = ['archive-episodes'];
+
+/** Up to this many episodes of a show are read one by one. */
+const FEW_EPISODES = 3;
+
+/**
+ * Whether Spotify counts the episodes as played, by id; without those it
+ * couldn't read. Playlist items don't say it: the list of the show does, 50
+ * episodes per request.
+ */
+async function readPlayed(episodes: Episode[]): Promise<Map<string, boolean>> {
+  const played = new Map<string, boolean>();
+  const shows = new Map<string, Set<string>>();
+  for (const { id, show } of episodes)
+    shows.set(show.id, (shows.get(show.id) ?? new Set()).add(id));
+  await Promise.all(
+    [...shows].map(async ([showId, left]) => {
+      // Never more pages than reading them one by one would take.
+      const pages = left.size > FEW_EPISODES ? left.size : 0;
+      try {
+        for (let page = 0, offset = 0; page < pages && left.size; page++) {
+          const { items, next } = await getShowEpisodes(showId, offset);
+          for (const ep of items)
+            if (ep?.resume_point && left.delete(ep.id))
+              played.set(ep.id, ep.resume_point.fully_played);
+          if (!next) break;
+          offset += items.length;
+        }
+      } catch {
+        // One by one, then.
+      }
+      await Promise.all(
+        [...left].map(async (id) => {
+          const episode = await getEpisode(id).catch(() => null);
+          if (episode?.resume_point)
+            played.set(id, episode.resume_point.fully_played);
+        }),
+      );
+    }),
+  );
+  return played;
+}
+
+/**
+ * "Check again": reads the whole archive, whatever is known already, and
+ * takes out what Spotify counts as played (listened to, or marked in its
+ * app): that is archived without us.
+ */
+export async function recheckArchive(): Promise<{
+  completed: number;
+  failed: number;
+}> {
+  const items = await serial(async () => {
+    await flushNow();
+    return readNow({ full: true });
+  });
+  const episodes = await withMissing(items ?? []);
+  queryClient.setQueryData(archiveEpisodesKey, episodes);
+  const inArchive = () => useArchiveStore.getState().pending;
+  const asked = episodes.filter((ep) => inArchive()[ep.id]);
+  const played = await readPlayed(asked);
+  const completed = asked.filter(
+    (ep) => played.get(ep.id) && inArchive()[ep.id],
+  );
+  if (completed.length) {
+    // The lists must know they are played before they leave the archive.
+    await queryClient
+      .invalidateQueries({ queryKey: libraryKeys.episodes() })
+      .catch(() => undefined);
+    for (const { id } of completed) useArchiveStore.getState().markSynced(id);
+    // It is tried again with the next change or sync.
+    await flushArchive().catch(() => undefined);
+  }
+  const result = {
+    completed: completed.length,
+    failed: asked.length - played.size,
+  };
+  diag('archive', 'checked again', { asked: asked.length, ...result });
+  return result;
 }
 
 let flushTimer: ReturnType<typeof setTimeout> | undefined;

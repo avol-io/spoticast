@@ -6,10 +6,19 @@ import { queryClient } from '../../lib/query/query-client';
 import type { Episode } from '../../lib/spotify/types';
 import * as controller from '../player/player-controller';
 import { usePlayer } from '../player/player-store';
+import { useToasts } from '../../lib/storage/toasts';
 import SelectionBar from '../selection/selection-bar';
 import ArchivePage from './archive-page';
 import * as playlist from './archive-playlist';
 import { useArchiveStore, type PendingArchive } from './archive-store';
+
+const completion = vi.hoisted(() => ({ on: false }));
+vi.mock('./archive-sync', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get SILENT_COMPLETION() {
+    return completion.on;
+  },
+}));
 
 const entry = (
   id: string,
@@ -67,6 +76,7 @@ describe('ArchivePage', () => {
   });
 
   afterEach(() => {
+    completion.on = false;
     vi.restoreAllMocks();
     queryClient.clear();
     act(() => {
@@ -75,7 +85,41 @@ describe('ArchivePage', () => {
     });
   });
 
+  it('lists the archived episodes, with nothing about completing them', async () => {
+    renderPage();
+    expect((await screen.findAllByText('The Show ·')).length).toBe(2);
+    expect(
+      screen.getByText('3 episodes archived in Spoticast'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Failed after/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Archive now' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ completed: 2, failed: 0 }, /2 episodes are now played on Spotify/],
+    [{ completed: 0, failed: 0 }, /up to date/],
+    [{ completed: 0, failed: 1 }, /1 episode couldn’t be checked/],
+    [null, /can’t be reached/],
+  ])('checks the archive again: %j', async (result, message) => {
+    useToasts.setState({ toasts: [] });
+    // Also with nothing here: other devices may have archived something.
+    useArchiveStore.setState({ pending: {} });
+    const recheck = vi.spyOn(playlist, 'recheckArchive');
+    if (result) recheck.mockResolvedValue(result);
+    else recheck.mockRejectedValue(new Error('offline'));
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(recheck).toHaveBeenCalledTimes(1);
+    expect(useToasts.getState().toasts.map((t) => t.message)).toEqual([
+      expect.stringMatching(message),
+    ]);
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
+  });
+
   it('lists what is waiting and restores an episode', async () => {
+    completion.on = true;
     renderPage();
     expect((await screen.findAllByText('The Show ·')).length).toBe(2);
     expect(screen.getByText(/Failed after 3 attempts/)).toBeInTheDocument();
@@ -86,6 +130,7 @@ describe('ArchivePage', () => {
   });
 
   it('archives now, giving failed episodes another chance', async () => {
+    completion.on = true;
     const run = vi.spyOn(controller, 'runArchiveSync').mockResolvedValue();
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'Archive now' }));
@@ -94,6 +139,7 @@ describe('ArchivePage', () => {
   });
 
   it('sets apart the ones Spotify does not count', async () => {
+    completion.on = true;
     useArchiveStore.setState((s) => ({
       pending: { ...s.pending, c: entry('c', { uncounted: true }) },
     }));
@@ -107,6 +153,7 @@ describe('ArchivePage', () => {
   });
 
   it('says what is holding the archive up', () => {
+    completion.on = true;
     renderPage();
     expect(screen.getByRole('status')).toHaveTextContent(/Nothing is playing/);
     act(() => usePlayer.setState({ archiveIssue: 'tap' }));

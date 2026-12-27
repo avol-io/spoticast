@@ -1,5 +1,14 @@
 import { canAttempt, type PendingArchive } from './archive-store';
 
+/**
+ * Silent completion is off for now: the archive lives in Spoticast only.
+ * Spotify records nothing of some podcasts played from a browser (not even
+ * from its own web player), and iPhones ignore the volume, so the "silent"
+ * seconds are heard there. The code below works for the other podcasts: to
+ * turn it on again, set this to true and leave iPhone and iPad out.
+ */
+export const SILENT_COMPLETION = false as boolean;
+
 /** How many ms before the end playback starts when forcing completion. */
 export const TAIL_MS = 3000;
 

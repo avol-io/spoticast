@@ -331,8 +331,7 @@ export const it: Dictionary = {
     archivedMany_other: '{{count}} episodi archiviati',
     archivedToast: '“{{name}}” archiviato',
     restoredToast: '“{{name}}” ripristinato',
-    pendingHint:
-      'Archiviato: in attesa di essere segnato come ascoltato su Spotify',
+    pendingHint: 'Archiviato in Spoticast',
     restoredHint: 'Ripristinato qui: per Spotify risulta ancora ascoltato',
     syncFailed:
       'Spotify non ha segnato “{{name}}” come ascoltato. Spoticast riproverà domani, oppure puoi riprovare dalle Impostazioni.',
@@ -353,13 +352,27 @@ export const it: Dictionary = {
       'Spotify non ha segnato {{count}} episodio come ascoltato. Spoticast riproverà domani.',
     syncFailedMany_other:
       'Spotify non ha segnato {{count}} episodi come ascoltati. Spoticast riproverà domani.',
-    pageTitle: 'Episodi in attesa di archiviazione',
+    pageTitle: 'Episodi archiviati',
+    kept_one: '{{count}} episodio archiviato in Spoticast',
+    kept_other: '{{count}} episodi archiviati in Spoticast',
+    keptHint:
+      'Sono archiviati su tutti i tuoi dispositivi, ma Spotify continua a mostrarli come non ascoltati: non permette ad altre app di segnarli. Se li segni come ascoltati nell’app Spotify, tocca “Ricontrolla” per aggiornare questa lista.',
+    recheck: 'Ricontrolla',
+    rechecking: 'Controllo…',
+    recheckNone: 'L’archivio è aggiornato',
+    recheckDone_one:
+      '{{count}} episodio ora risulta ascoltato anche su Spotify: esce dalla lista e resta archiviato',
+    recheckDone_other:
+      '{{count}} episodi ora risultano ascoltati anche su Spotify: escono dalla lista e restano archiviati',
+    recheckPartial_one: 'Non è stato possibile controllare {{count}} episodio',
+    recheckPartial_other: 'Non è stato possibile controllare {{count}} episodi',
+    recheckFailed: 'Spotify non risponde: riprova più tardi',
     uncountedTitle_one: '{{count}} episodio archiviato solo in Spoticast',
     uncountedTitle_other: '{{count}} episodi archiviati solo in Spoticast',
     uncountedHint:
       'Spotify non registra l’ascolto di questi podcast da un browser, quindi continuerà a mostrarli come non ascoltati. In Spoticast sono archiviati su tutti i tuoi dispositivi e non devi fare altro.',
     retryUncounted: 'Riprova',
-    pageTitleShort: 'Da archiviare',
+    pageTitleShort: 'Archiviati',
     pageHint:
       'In Spoticast questi episodi sono già archiviati; Spotify deve ancora segnarli come ascoltati. Ognuno richiede circa dieci secondi: tieni Spoticast aperto sullo schermo senza riprodurre nulla. Ripristina quelli che vuoi ascoltare.',
     pageEmptyHint:
